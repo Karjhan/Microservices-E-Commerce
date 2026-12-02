@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   ShoppingCart,
   CreditCard,
+  Activity,
   ScrollText,
   Tag,
   Spool,
@@ -34,6 +35,7 @@ export const staffNavItems = [
   { href: '/admin/inventory', label: 'Inventory', icon: BarChart3 },
   { href: '/admin/orders', label: 'Orders', icon: ShoppingCart },
   { href: '/admin/payments', label: 'Payments', icon: CreditCard },
+  { href: '/admin/traffic', label: 'Traffic', icon: Activity },
   { href: '/admin/audit', label: 'Audit', icon: ScrollText },
 ];
 

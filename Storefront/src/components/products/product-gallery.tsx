@@ -60,7 +60,7 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
               aria-label={`View image ${index + 1}`}
             >
               <Image
-                src={image.url}
+                src={resolveMediaUrl(image.url)!}
                 alt={`${productName} thumbnail ${index + 1}`}
                 fill
                 className="object-cover"

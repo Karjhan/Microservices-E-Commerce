@@ -13,7 +13,7 @@ interface KpiCardsProps {
   payments: UseQueryResult<PaymentsSummary>;
 }
 
-interface CardSpec {
+export interface CardSpec {
   id: string;
   title: string;
   value: number | null;
@@ -88,7 +88,7 @@ export function KpiCards({ summary, payments }: KpiCardsProps) {
   );
 }
 
-function KpiCard({ id, title, value, previous, format, upIsGood, loading, failed }: CardSpec) {
+export function KpiCard({ id, title, value, previous, format, upIsGood, loading, failed }: CardSpec) {
   return (
     <Card data-testid={`kpi-${id}`} data-value={value ?? undefined} className="min-w-0">
       <CardHeader>

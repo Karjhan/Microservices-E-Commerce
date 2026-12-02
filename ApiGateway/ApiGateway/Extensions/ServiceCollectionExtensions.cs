@@ -27,9 +27,9 @@ public static class ServiceCollectionExtensions
             });
         });
 
-        // JWT validation, the AdminOnly policy and 401/403 problem responses are shared with every service
-        // so the rules cannot drift (FR-001, FR-005). The gateway refuses admin routes early; the services
-        // stay authoritative because they can also be called directly.
+        // JWT validation is shared with every service so the rules cannot drift. The gateway
+        // forwards admin routes without refusing them: each service refuses non-admins itself and records the
+        // refusal in its audit trail, which a refusal at the gateway could not.
         services.AddSharedSecurity(config);
 
         // Rate Limiting

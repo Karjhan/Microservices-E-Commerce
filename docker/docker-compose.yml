@@ -17,6 +17,7 @@ services:
       - payments
       - orders
       - inventory
+      - analytics
       - graphrag-api
       - notifications-api
       - pdf-worker
@@ -29,6 +30,7 @@ services:
       Services__Payments: http://payments:8080
       Services__Orders: http://orders:8080
       Services__Inventory: http://inventory:8080
+      Services__Analytics: http://analytics:8080
       Services__PdfWorker: http://pdf-worker:8080
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     ports:
@@ -152,6 +154,27 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     ports:
       - "${INVENTORY_PORT}:8080"
+
+  analytics:
+    build:
+      context: ../Analytics
+      dockerfile: Analytics/Dockerfile
+      additional_contexts:
+        shared: ../Shared
+    container_name: analytics
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - jaeger
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Database__ConnectionString: "Host=postgres;Port=5432;Database=analytics;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      Analytics__RateLimit__PermitLimit: ${ANALYTICS_RATE_LIMIT_PER_MINUTE:-60}
+      Analytics__Retention__Months: ${ANALYTICS_RETENTION_MONTHS:-13}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    ports:
+      - "${ANALYTICS_PORT:-5138}:8080"
 
   pdf-worker:
     build:

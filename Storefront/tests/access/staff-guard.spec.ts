@@ -4,7 +4,7 @@ const GATEWAY_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? "http://localhost
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@store.local";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD;
 
-const STAFF_NAV_ITEMS = ["Products", "Inventory", "Orders", "Payments", "Audit"];
+const STAFF_NAV_ITEMS = ["Products", "Inventory", "Orders", "Payments", "Traffic", "Audit"];
 
 async function signIn(page: Page, email: string, password: string) {
   await page.goto("/login");
@@ -36,7 +36,7 @@ test.describe("staff area guard", () => {
 
     await signIn(page, email, password);
 
-    for (const path of ["/admin/products", "/admin/inventory", "/admin/orders", "/admin/payments", "/admin/audit"]) {
+    for (const path of ["/admin/products", "/admin/inventory", "/admin/orders", "/admin/payments", "/admin/traffic", "/admin/audit"]) {
       await page.goto(path);
       await expect(page, `${path} must not be reachable by a customer`).not.toHaveURL(/\/admin/);
     }

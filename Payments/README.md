@@ -18,6 +18,7 @@ Service name (OpenTelemetry resource): `payments-service`.
 10. [Running locally](#10-running-locally)
 11. [Tests](#11-tests)
 12. [Security notes, known gaps and inconsistencies](#12-security-notes-known-gaps-and-inconsistencies)
+13. [Admin area, reports and audit](#13-admin-area-reports-and-audit)
 
 ---
 
@@ -35,7 +36,7 @@ Storefront ──► API Gateway (/payments/**) ──► Payments ──► Str
                     Orders      Inventory      PdfWorker     Notifications
 ```
 
-* **Inbound HTTP**: the API Gateway routes `/payments/{**catch-all}` to `http://payments:8080` (`ApiGateway/ApiGateway/appsettings*.json`, cluster `payments-cluster`). The service itself performs **no authentication or authorization** (see [section 12](#12-security-notes-known-gaps-and-inconsistencies)).
+* **Inbound HTTP**: the API Gateway routes `/payments/{**catch-all}` to `http://payments:8080` (`ApiGateway/ApiGateway/appsettings*.json`, cluster `payments-cluster`). The service validates the bearer token itself and enforces roles (see [section 13](#13-admin-area-reports-and-audit)).
 * **Outbound**: Stripe (HTTPS), PostgreSQL, Redis, RabbitMQ, OTLP collector (Jaeger).
 * **Messaging**: Payments only **publishes** events. It has no RabbitMQ consumers. Consumers found elsewhere in the repository (by exchange and routing-key usage):
 
@@ -138,12 +139,12 @@ JSON conventions (HTTP):
 
 | Method | Path | Auth | Success | Description |
 |---|---|---|---|---|
-| `POST` | `/payments` | none | `201 Created` | Create a payment in `Pending` state (no Stripe call) |
-| `POST` | `/payments/{id}/process` | none | `200 OK` | Charge via Stripe |
-| `POST` | `/payments/{id}/refund` | none | `200 OK` | Full or partial Stripe refund |
-| `GET` | `/payments/{id}` | none | `200 OK` | Get payment (with transactions) by id |
-| `GET` | `/payments/by-order/{orderId}` | none | `200 OK` | Get payment by order id |
-| `GET` | `/payments` | none | `200 OK` | Paginated, filterable list |
+| `POST` | `/payments` | signed in | `201 Created` | Create a payment in `Pending` state (no Stripe call) |
+| `POST` | `/payments/{id}/process` | signed in | `200 OK` | Charge via Stripe |
+| `POST` | `/payments/{id}/refund` | Admin | `200 OK` | Full or partial Stripe refund |
+| `GET` | `/payments/{id}` | owner or Admin | `200 OK` | Get payment (with transactions) by id |
+| `GET` | `/payments/by-order/{orderId}` | owner or Admin | `200 OK` | Get payment by order id |
+| `GET` | `/payments` | Admin | `200 OK` | Paginated, filterable list |
 | `GET` | `/health` | none | `200` / `503` | Health report (not mapped in the `Testing` environment) |
 
 There is **no** `/payments/webhook` endpoint and no Stripe webhook handling in this codebase.
@@ -867,7 +868,7 @@ In the `Testing` environment `/health` is not mapped and migrate-on-start is ski
 
 Security:
 
-* **No authentication/authorization in the service.** Any caller that can reach port 8080 (or the host port `5135`) can create, process, refund and list payments. Access control, if any, must be enforced by the API Gateway; `userId` in the request body is trusted as-is.
+* **Authorization is enforced by the service** (see [section 13](#13-admin-area-reports-and-audit)): refunds and the list need the `Admin` role, reads are owner-or-Admin, creating and processing need a signed-in caller. `userId` in a create request body is still trusted as-is.
 * `appsettings*.json` contain default credentials (`postgres/postgres`, `guest/guest`) and a Stripe **publishable** test key; the Stripe secret key is intentionally empty and must come from secrets or environment variables.
 * `PaymentToken` (Stripe PaymentMethod id) is stored in plain text in `Payments.PaymentToken` and is written to logs by `LoggingBehavior`.
 * `ExceptionMiddleware` returns raw exception messages for unexpected errors (HTTP 500).
@@ -886,3 +887,44 @@ Known gaps / things to be aware of:
 * Migration `InitialCreateFirst1` lives in `Infrastructure/Payments/Migrations` (namespace `Infrastructure.Payments.Migrations`) instead of `Persistence/Migrations`, and its name does not describe its content (it only adds `RecipientEmail`).
 * `Microsoft.AspNetCore.OpenApi` and `AspNetCore.HealthChecks.UI.Client` are referenced but unused; `AddEndpointsApiExplorer()` is registered but no OpenAPI document is mapped.
 * `Payments.Messaging` `ActivitySource` is not registered with the tracer provider.
+
+---
+
+## 13. Admin area, reports and audit
+
+This section describes what the admin-dashboard feature (`specs/001-admin-dashboard-rbac`) added to this service. Where
+it contradicts older text in this document, this section is current.
+
+### Roles and refusals
+
+- Tokens come from Auth and carry one role: `Admin` or `Customer`. This service validates the token itself
+  (`Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience`, the same values in every service) and applies the shared `AdminOnly`
+  policy from `Shared/Security`. Any other role value, including the old `Manager` and `Support`, counts as `Customer`.
+- Signed out: `401` with `WWW-Authenticate: Bearer`. Signed in but not an Admin: `403`. Both bodies are Problem Details
+  with a `code` of `unauthenticated` or `forbidden`.
+- The gateway forwards admin routes without judging them, so these answers and the audit entries below are the same
+  whether the call arrives through the gateway or directly on the service port.
+- Every refusal is recorded in the service's `AuditEntries` table as `access.denied` (outcome `refused`, with the
+  caller when known). Every admin change is recorded in the same transaction as the change itself.
+
+Owner rows: `GET /payments/{id}` and `GET /payments/by-order/{orderId}` are open to the owner and to Admins; for anyone
+else the answer is `404`.
+
+### Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/payments` | Admin | All payments. Filters: `status`, `from`, `to` |
+| POST | `/payments/{id}/refund` | Admin | Refund (audited as `payment.refund`) |
+| GET | `/payments/admin/reports/summary` | Admin | `from`, `to`, `compare=previous`: `refundedAmount` (successful refund transactions in the period), `failedCount`, `pendingCount` (payments created in the period), and the same for the previous equal period |
+| GET | `/payments/admin/attention` | Admin | `from`, `to`, `page`, `pageSize` (default 25, at most 100): failed and pending payments created in the period, newest first |
+| GET | `/payments/admin/audit` | Admin | Audit entries, newest first |
+
+`from` and `to` are whole days (`YYYY-MM-DD`) in the store time zone.
+
+### Configuration
+
+| Key | Default | Purpose |
+|---|---|---|
+| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience` | shared | Token validation |
+| `Store:TimeZone` | `Europe/Bucharest` | Day boundaries for reports |

@@ -2,7 +2,7 @@ import { apiGet, buildQueryString } from './client';
 
 export type AuditOutcome = 'success' | 'refused' | 'failed';
 
-export type AuditSource = 'auth' | 'catalog' | 'inventory' | 'orders' | 'payments';
+export type AuditSource = 'auth' | 'catalog' | 'inventory' | 'orders' | 'payments' | 'analytics';
 
 export interface AuditEntry {
   id: string;
@@ -40,6 +40,7 @@ const AUDIT_ENDPOINTS: Record<AuditSource, string> = {
   inventory: '/inventory/admin/audit',
   orders: '/orders/admin/audit',
   payments: '/payments/admin/audit',
+  analytics: '/analytics/admin/audit',
 };
 
 export const MAX_ENTRIES_PER_SERVICE = 100;

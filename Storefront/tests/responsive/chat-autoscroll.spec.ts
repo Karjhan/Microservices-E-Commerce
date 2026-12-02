@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ask, distanceFromBottom, longReply, mockChat, openChat, scrollState } from "./chat-helpers";
 
-/** US7 scenario 2 / FR-038: follow the newest message at the bottom; stay put when the reader scrolled up. */
 test.describe("assistant auto-scroll", () => {
   test("follows the newest message while the reader is at the bottom", async ({ page }) => {
     await mockChat(page, [longReply(2500), longReply(2500)], 300);
@@ -26,7 +25,6 @@ test.describe("assistant auto-scroll", () => {
     await ask(page, "First question");
     await expect(page.getByTestId("chat-message-assistant")).toHaveCount(1);
 
-    // The second answer is still on its way: the reader goes back up to the start of the first one.
     await ask(page, "Second question");
     await list.evaluate((el) => {
       el.scrollTop = 0;
@@ -34,7 +32,6 @@ test.describe("assistant auto-scroll", () => {
     await expect.poll(async () => (await scrollState(list)).scrollTop).toBe(0);
 
     await expect(page.getByTestId("chat-message-assistant")).toHaveCount(2);
-    // Give a late scroll a chance to happen before checking.
     await page.waitForTimeout(300);
 
     const state = await scrollState(list);

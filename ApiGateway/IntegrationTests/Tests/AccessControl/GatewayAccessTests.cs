@@ -15,8 +15,9 @@ using Shared.Security.TestSupport;
 namespace IntegrationTests.Tests.AccessControl;
 
 /// <summary>
-/// The gateway refuses administrative routes early (FR-001) and forwards identity only from the verified
-/// token (FR-005). Downstream services are replaced by a tiny echo server, so no containers are needed.
+/// The gateway forwards administrative routes untouched, so the owning service refuses non-admins and records the
+/// refusal in its audit trail (FR-001, FR-007), and it forwards identity only from the verified token (FR-005).
+/// Downstream services are replaced by a tiny echo server, so no containers are needed.
 /// </summary>
 [Trait("Category", "AccessControl")]
 public class GatewayAccessTests : IAsyncLifetime
@@ -46,7 +47,7 @@ public class GatewayAccessTests : IAsyncLifetime
             host.UseEnvironment("Testing");
             host.ConfigureAppConfiguration((_, cfg) =>
             {
-                var clusters = new[] { "auth", "catalog", "payments", "orders", "inventory" };
+                var clusters = new[] { "auth", "catalog", "payments", "orders", "inventory", "analytics" };
                 cfg.AddInMemoryCollection(clusters.ToDictionary(
                     c => $"ReverseProxy:Clusters:{c}-cluster:Destinations:{c}:Address",
                     c => (string?)echoUrl));
@@ -90,6 +91,11 @@ public class GatewayAccessTests : IAsyncLifetime
         ["DELETE", "/products/11111111-1111-1111-1111-111111111111/model"],
         ["GET", "/products/admin/audit"],
         ["GET", "/auth/admin/audit"],
+        ["GET", "/analytics/admin/audit"],
+        ["GET", "/analytics/admin/traffic/summary"],
+        ["GET", "/analytics/admin/traffic/page-views-series"],
+        ["GET", "/analytics/admin/traffic/top-products"],
+        ["GET", "/analytics/admin/traffic/top-searches"],
         ["POST", "/brands"],
         ["PUT", "/brands/11111111-1111-1111-1111-111111111111"],
         ["POST", "/brands/11111111-1111-1111-1111-111111111111/activate"],
@@ -119,48 +125,32 @@ public class GatewayAccessTests : IAsyncLifetime
         ["GET", "/categories"],
         ["GET", "/inventory/11111111-1111-1111-1111-111111111111"],
         ["POST", "/orders"],
+        ["POST", "/analytics/events"],
         ["POST", "/auth/login"]
     ];
 
-    [Theory]
-    [MemberData(nameof(AdminRequests))]
-    public async Task Admin_routes_refuse_signed_out_callers_with_401(string method, string path)
+    public static IEnumerable<object[]> AdminRequestsByCaller()
     {
-        using var client = _factory.CreateClient();
-
-        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
-
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
-            .Should().Be("unauthenticated");
-    }
-
-    [Theory]
-    [MemberData(nameof(AdminRequests))]
-    public async Task Admin_routes_refuse_customers_and_legacy_roles_with_403(string method, string path)
-    {
-        foreach (var token in new[]
-                 {
-                     TestTokens.Customer(),
-                     TestTokens.Create("Manager"),
-                     TestTokens.Create("Support")
-                 })
+        foreach (var request in AdminRequests())
         {
-            using var client = _factory.CreateClient().WithBearer(token);
-
-            using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
-
-            response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
-                .Should().Be("forbidden");
+            foreach (var caller in new[] { "signed-out", "customer", "legacy-manager", "admin" })
+            {
+                yield return [request[0], request[1], caller];
+            }
         }
     }
 
     [Theory]
-    [MemberData(nameof(AdminRequests))]
-    public async Task Admin_routes_reach_the_service_for_admins(string method, string path)
+    [MemberData(nameof(AdminRequestsByCaller))]
+    public async Task Admin_routes_reach_the_service_whoever_calls(string method, string path, string caller)
     {
-        using var client = _factory.CreateClient().AsAdmin();
+        using var client = caller switch
+        {
+            "customer" => _factory.CreateClient().AsCustomer(),
+            "legacy-manager" => _factory.CreateClient().WithBearer(TestTokens.Create("Manager")),
+            "admin" => _factory.CreateClient().AsAdmin(),
+            _ => _factory.CreateClient()
+        };
 
         using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
 

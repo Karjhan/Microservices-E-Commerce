@@ -4,7 +4,7 @@ ASP.NET Core (.NET 10) microservice that owns the **order lifecycle** of the 3D-
 
 - Service name (OpenTelemetry resource): `orders-service`
 - Container port: `8080` (HTTP). Host port in Docker Compose: `${ORDERS_PORT}` (`5136` in `docker/template.env`). Native `dotnet run`: `http://localhost:5073` / `https://localhost:7087`.
-- The service has **no authentication/authorization code of its own** (see [Security](#11-security-idempotency-and-known-gaps)). It is intended to be reached through the API Gateway (`/orders/{**catch-all}` route to `http://orders:8080`).
+- The service validates the bearer token itself and enforces roles (see [Admin area](#12-admin-area-reports-and-audit)). It is reached through the API Gateway (`/orders/{**catch-all}` route to `http://orders:8080`) or directly.
 
 ---
 
@@ -21,6 +21,7 @@ ASP.NET Core (.NET 10) microservice that owns the **order lifecycle** of the 3D-
 9. [Observability](#9-observability)
 10. [Running locally and tests](#10-running-locally-and-tests)
 11. [Security, idempotency, and known gaps](#11-security-idempotency-and-known-gaps)
+12. [Admin area, reports and audit](#12-admin-area-reports-and-audit)
 
 ---
 
@@ -107,7 +108,7 @@ Middleware order (`Program.cs`): `CorrelationIdMiddleware` -> `RequestLoggingMid
 
 ## 4. HTTP API
 
-Base path: `/orders`. All routes are unauthenticated at the service level (no `[Authorize]`, no authentication middleware). "Role requirements": **none** are enforced by this service.
+Base path: `/orders`. Creating an order stays open (the checkout flow); reading, cancelling and editing the shipping address need a signed-in caller, and the full list, reports and audit need the `Admin` role. Details are in [Admin area](#12-admin-area-reports-and-audit).
 
 JSON conventions: responses use ASP.NET Core web defaults (**camelCase**); request binding is case-insensitive. Dates are ISO-8601 strings. Enums in JSON are written as strings (`JsonStringEnumConverter` is registered); `OrderDto.status` is already a string.
 
@@ -118,7 +119,8 @@ JSON conventions: responses use ASP.NET Core web defaults (**camelCase**); reque
 | `POST` | `/orders` | Create an order | `201 Created` + `Location: /orders/{id}` |
 | `GET` | `/orders/{orderId:guid}` | Get one order | `200 OK` |
 | `GET` | `/orders` | Filtered, paginated list | `200 OK` |
-| `GET` | `/orders/user/{userId:guid}` | All orders of a user (no paging) | `200 OK` |
+| `GET` | `/orders/user/{userId:guid}` | All orders of a user (no paging); owner or Admin | `200 OK` |
+| `GET` | `/orders/admin/...` | Reports, attention list and audit (Admin only, see Admin area) | `200 OK` |
 | `POST` | `/orders/{orderId:guid}/cancel` | Cancel an order | `204 No Content` |
 | `PUT` | `/orders/{orderId:guid}/shipping-address` | Replace the shipping address | `204 No Content` |
 | `GET` | `/health` | Dependency health (not mapped when environment is `Testing`) | `200` / `503` |
@@ -755,7 +757,7 @@ dotnet test                        # whole solution
 
 **Security**
 
-- No authentication or authorization in this service; endpoints trust the caller. User identity (`userId`) is taken from the request body/path and not compared to any token. Per the repo's gateway configuration, the `orders` route has no `AuthorizationPolicy` entry, so verify gateway-level protection before exposing the service.
+- `POST /orders` is still anonymous and takes `userId` from the request body; it is not compared to a token. Reads are owner-or-Admin: a customer who asks for someone else's order gets `404` (existence is not revealed). See [Admin area](#12-admin-area-reports-and-audit).
 - `X-User-Email` is trusted as-is (header spoofing is possible if the service is reachable directly) and body `recipientEmail` overrides it.
 - `appsettings*.json` contain development defaults (`postgres/postgres`, `guest/guest`); override via environment variables outside local development.
 - Personal data (address, phone, email) is stored in plain text columns.
@@ -779,3 +781,54 @@ dotnet test                        # whole solution
 - `Infrastructure.csproj` has a leftover `<Folder Include="Persistence\Migrations\" />`; real migrations are under `Infrastructure/Orders/Migrations`. Migration names `InitialCreateFirst` / `InitialCreateFirst1` are misleading (the second only adds `RecipientEmail`).
 - `Orders.csproj` links `..\.dockerignore`, but no such file exists in `Orders/`.
 - `Microsoft.AspNetCore.OpenApi` is referenced but not used; there is no API documentation endpoint.
+
+---
+
+## 12. Admin area, reports and audit
+
+This section describes what the admin-dashboard feature (`specs/001-admin-dashboard-rbac`) added to this service. Where
+it contradicts older text in this document, this section is current.
+
+### Roles and refusals
+
+- Tokens come from Auth and carry one role: `Admin` or `Customer`. This service validates the token itself
+  (`Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience`, the same values in every service) and applies the shared `AdminOnly`
+  policy from `Shared/Security`. Any other role value, including the old `Manager` and `Support`, counts as `Customer`.
+- Signed out: `401` with `WWW-Authenticate: Bearer`. Signed in but not an Admin: `403`. Both bodies are Problem Details
+  with a `code` of `unauthenticated` or `forbidden`.
+- The gateway forwards admin routes without judging them, so these answers and the audit entries below are the same
+  whether the call arrives through the gateway or directly on the service port.
+- Every refusal is recorded in the service's `AuditEntries` table as `access.denied` (outcome `refused`, with the
+  caller when known). Every admin change is recorded in the same transaction as the change itself.
+
+Owner rows: `GET /orders/{id}` and `GET /orders/user/{userId}` are open to the owner and to Admins; for anyone else the
+answer is `404`, so existence is not revealed. `GET /orders` (the full list) is Admin only.
+
+### Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/orders` | Admin | All orders. Filters: `status`, `q` (order id or email), `from`, `to` |
+| GET | `/orders/admin/reports/summary` | Admin | `from`, `to`, `compare=previous`: `grossRevenue`, `orderCount`, `averageOrderValue`, `ordersByStatus`, plus the same for the previous equal period |
+| GET | `/orders/admin/reports/revenue-series` | Admin | `from`, `to`, `bucket=day`: one point per store-time-zone day, zero-filled |
+| GET | `/orders/admin/reports/best-sellers` | Admin | `from`, `to`, `sortBy=units` or `revenue`, `limit` (at most 50) |
+| GET | `/orders/admin/attention` | Admin | `limit` (default 5, at most 50), optional `from` and `to` together: orders in `Paid` or `Processing` that are not shipped, oldest first, with the total `count`. The dashboard calls it without a period |
+| GET | `/orders/admin/audit` | Admin | Audit entries, newest first |
+
+`from` and `to` are whole days (`YYYY-MM-DD`) in the store time zone, at most 366 days; bad input is `400`.
+
+### How the figures are counted
+
+- Revenue counts every order except `Cancelled` and `PaymentFailed`. `PendingPayment` orders count, because the
+  amount is committed; `ordersByStatus` lists all seven statuses.
+- `orderCount` and `averageOrderValue` use the same set of orders as revenue.
+- Days are cut at midnight in the store time zone, not UTC.
+### Configuration
+
+| Key | Default | Purpose |
+|---|---|---|
+| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience` | shared | Token validation |
+| `Store:TimeZone` | `Europe/Bucharest` | Day boundaries for reports |
+
+Migration `AddReportingIndexes` adds indexes for the report queries. With a year of seeded data (4,000 orders,
+`scripts/seed-dev-data.py --scale year`) every dashboard call answered in under 0.5 s.

@@ -114,9 +114,9 @@ Inventory/
 
 ## 4. HTTP API
 
-Base path: `/inventory`. Five endpoints plus `GET /health`.
+Base path: `/inventory`. Six endpoints plus `GET /health` (the sixth, `GET /inventory/admin/audit`, is the audit trail: Admin only, newest first, `page` and `pageSize`).
 
-**Authorization.** Reading one product's stock is open to everyone and returns only what a shopper may see (`available`, `inStock`). Every other endpoint (list, adjust, history, threshold) requires the `AdminOnly` policy, and an administrator calling `GET /inventory/{productId}` gets the full record. The gateway routes for the admin endpoints carry `AuthorizationPolicy: AdminOnly` as well.
+**Authorization.** Reading one product's stock is open to everyone and returns only what a shopper may see (`available`, `inStock`). Every other endpoint (list, adjust, history, threshold) requires the `AdminOnly` policy, and an administrator calling `GET /inventory/{productId}` gets the full record. The gateway forwards these routes without refusing them, so every refusal is answered and audited by this service (`access.denied`, outcome `refused`).
 
 JSON conventions: request and response bodies use ASP.NET Core web defaults (camelCase property names, case-insensitive on input). Enums are serialized as strings (`JsonStringEnumConverter`), but no HTTP payload currently contains an enum. Every response carries an `X-Correlation-Id` header (echoed from the request, or generated).
 
@@ -898,7 +898,7 @@ The integration tests do not cover `payment.cancelled`, the expiry job, idempote
 
 Security
 
-- No authentication or authorization in the service (section 4). The adjustment endpoint is effectively unprotected unless something in front of it restricts access.
+- Authorization is enforced by the service (section 4): list, adjust, history, threshold and audit require the `Admin` role. A refusal is recorded as `access.denied` in the service's audit trail, and every adjustment and threshold change is audited as `inventory.adjust` and `inventory.threshold.set`.
 - Default `guest/guest` and `postgres/postgres` values in `appsettings*.json` are for local development only. Supply real credentials through environment variables or `docker/.env` (git-ignored).
 
 Reliability and consistency

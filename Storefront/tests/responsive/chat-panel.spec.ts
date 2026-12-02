@@ -1,10 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ask, longReply, mockChat, openChat, scrollState } from "./chat-helpers";
 
-/**
- * US7 / SC-007: a very long assistant reply must not resize the panel; only the message list scrolls, and the
- * header and input stay in place. Runs at every viewport project (320, 768 and 1280 px).
- */
 test.describe("assistant panel", () => {
   test("keeps its size and scrolls inside when a 5,000 character reply arrives", async ({ page }) => {
     await mockChat(page, [longReply(5000)]);
@@ -28,7 +24,6 @@ test.describe("assistant panel", () => {
     expect(state.scrollHeight).toBeGreaterThan(state.clientHeight);
     expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth);
 
-    // The header and the input are still on screen and inside the panel.
     const viewport = page.viewportSize()!;
     const input = page.getByRole("textbox", { name: "Message", exact: true });
     await expect(page.getByRole("heading", { name: "Shopping Assistant" })).toBeInViewport();
@@ -82,7 +77,6 @@ test.describe("assistant panel", () => {
   });
 
   test("keeps the input above the phone keyboard", async ({ page }) => {
-    // Browsers report the keyboard through the visual viewport; this stands in for one (US7 scenario 5).
     await page.addInitScript(() => {
       const listeners: Record<string, Array<() => void>> = { resize: [], scroll: [] };
       const fake = {

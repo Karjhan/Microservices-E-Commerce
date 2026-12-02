@@ -124,17 +124,22 @@ All routes and clusters come from the `ReverseProxy` section of `appsettings.jso
 | Route id | Public path | Cluster | Destination address | Auth policy | Rate-limit policy | Transforms (from config) |
 |---|---|---|---|---|---|---|
 | `auth-public` | `/auth/{**catch-all}` | `auth-cluster` | `http://auth:8080` | none | none | none |
+| `catalog-product-model-write` | `/products/{id}/model` (`PUT`, `DELETE`) | `catalog-cluster` | `http://catalog:8080` | none | none | request body limit raised to 100 MB plus overhead |
 | `catalog-products` | `/products/{**catch-all}` | `catalog-cluster` | `http://catalog:8080` | none | none | none |
+| `catalog-brands` | `/brands/{**catch-all}` | `catalog-cluster` | `http://catalog:8080` | none | none | none |
+| `catalog-filament-types` | `/filament-types/{**catch-all}` | `catalog-cluster` | `http://catalog:8080` | none | none | none |
+| `catalog-categories` | `/categories/{**catch-all}` | `catalog-cluster` | `http://catalog:8080` | none | none | none |
 | `payments` | `/payments/{**catch-all}` | `payments-cluster` | `http://payments:8080` | none | none | none |
 | `orders` | `/orders/{**catch-all}` | `orders-cluster` | `http://orders:8080` | none | none | none |
 | `inventory` | `/inventory/{**catch-all}` | `inventory-cluster` | `http://inventory:8080` | none | none | none |
+| `analytics` | `/analytics/{**catch-all}` | `analytics-cluster` | `http://analytics:8080` | none | none | none |
 | `pdf-worker-documents` | `/documents/{**catch-all}` | `pdf-worker-cluster` | `http://pdf-worker:8080` | none | none | none |
 | `graphrag-search` | `/graphrag/{**catch-all}` | `graphrag-cluster` | `http://graphrag-api:8100` | none | none | `PathRemovePrefix: /graphrag` |
 | `notifications` | `/notifications/{**catch-all}` | `notifications-cluster` | `http://notifications-api:8200` | none | none | none |
 
 Notes:
 
-- No route sets `AuthorizationPolicy` or `RateLimiterPolicy`, so every route is anonymous and unthrottled at the gateway (see [Security and known gaps](#security-and-known-gaps)).
+- No route sets `AuthorizationPolicy` or `RateLimiterPolicy`, so the gateway refuses nothing and throttles nothing. This is deliberate for admin routes: each service refuses non-admins itself and records the refusal in its audit trail, which a refusal at the gateway could not (see [Security and known gaps](#security-and-known-gaps)). The `appsettings.Development.json` file in the same folder repeats part of the route table and is merged over `appsettings.json`.
 - A catch-all segment may be empty, so bare prefixes such as `POST /products` and `POST /payments` (used by the integration tests) are matched as well as deeper paths.
 - Except for `/graphrag`, the path is forwarded unchanged: `/auth/login` -> `http://auth:8080/auth/login`.
 - `/graphrag/api/search` -> `http://graphrag-api:8100/api/search`.
@@ -365,10 +370,10 @@ Observations about the tests:
 
 ## Security and known gaps
 
-- **No authentication enforced.** JWT Bearer and authorization are registered, but no route has an `AuthorizationPolicy`, and no `RequireAuthorization` is applied. Anonymous callers can reach every downstream route, and an invalid token is simply ignored. Only `Auth` and the gateway reference JWT bearer in the repo, so downstream services do not enforce it either.
+- **The gateway enforces nothing; the services do.** JWT Bearer is registered through `Shared/Security` (the same validation parameters as every service), but no route has an `AuthorizationPolicy`. Anonymous callers and invalid tokens reach the downstream service, which answers `401` or `403` for admin routes and records the refusal. The access tests (`GatewayAccessTests`) check that every admin route is forwarded, whoever calls.
 - **No rate limiting in effect.** The `auth-strict` and `global` limiters are never attached to routes. The `auth` route is not throttled.
 - **Resilience policies unused.** The Polly retry and circuit breaker are bound to a named `proxy` client that YARP never uses.
-- **Identity headers are not stripped.** The transforms add `X-User-Id`, `X-User-Email` and `X-Correlation-Id` with `TryAddWithoutValidation`, and YARP copies inbound request headers by default. A client that sends these headers itself may have its values forwarded alongside (or instead of) the gateway's, so downstream services should not treat `X-User-*` as trustworthy unless the gateway removes them. This is not verified by a test.
+- **Identity headers:** a test (`Identity_headers_sent_by_the_client_are_never_forwarded`) checks that `X-User-*` headers sent by a client are not forwarded, and that the values forwarded come from the verified token. Role checks never rely on these headers: every service reads the role from the token itself.
 - **Error leakage.** `ExceptionMiddleware` returns the raw exception message in 500 responses.
 - **Secrets in source.** A development JWT signing secret is committed in `appsettings.json` and `appsettings.Development.json`, and compose does not override it. Move it to an environment variable or secret store for anything beyond local development.
 - **Config inconsistencies.**

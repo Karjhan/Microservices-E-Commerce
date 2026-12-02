@@ -1,11 +1,5 @@
 import { defineConfig } from "@playwright/test";
 
-/**
- * Responsive, access-control, admin-flow and analytics checks.
- * Viewports follow the spec: phone (320), tablet (768), desktop (1280).
- * Run against a running stack (see specs/001-admin-dashboard-rbac/quickstart.md):
- *   PLAYWRIGHT_BASE_URL=http://localhost:3000 npx playwright test
- */
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
 
 const viewports = [

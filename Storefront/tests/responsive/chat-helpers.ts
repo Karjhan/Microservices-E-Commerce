@@ -6,10 +6,6 @@ const CORS = {
   "access-control-allow-methods": "POST, OPTIONS",
 };
 
-/**
- * Answers the assistant's chat request with the given replies, one per question, so the layout can be checked
- * without the search service. `delayMs` keeps the "Thinking..." state visible for a while.
- */
 export async function mockChat(page: Page, replies: string[], delayMs = 0) {
   let asked = 0;
   await page.route("**/graphrag/api/chat", async (route) => {
@@ -28,7 +24,6 @@ export async function mockChat(page: Page, replies: string[], delayMs = 0) {
   });
 }
 
-/** Answers a POST to the matching URL with fixed JSON (including the browser's CORS preflight). */
 export async function mockPostJson(page: Page, urlGlob: string, body: unknown) {
   await page.route(urlGlob, async (route) => {
     if (route.request().method() === "OPTIONS") {
@@ -43,7 +38,6 @@ export async function mockPostJson(page: Page, urlGlob: string, body: unknown) {
   });
 }
 
-/** A reply of about `length` characters: many ordinary words, so it wraps over many lines. */
 export function longReply(length = 5000): string {
   const sentence = "The sturdy PLA organizer prints in about four hours and needs no supports. ";
   return sentence.repeat(Math.ceil(length / sentence.length)).slice(0, length);
@@ -78,7 +72,6 @@ export async function scrollState(list: Locator): Promise<ScrollState> {
   }));
 }
 
-/** How many pixels the list is scrolled away from its bottom. */
 export function distanceFromBottom(state: ScrollState): number {
   return state.scrollHeight - state.scrollTop - state.clientHeight;
 }

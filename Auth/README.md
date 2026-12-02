@@ -21,6 +21,7 @@ Identity and authentication microservice of the 3D-printing e-commerce platform.
 10. [Running locally](#10-running-locally)
 11. [Testing](#11-testing)
 12. [Notes, known gaps and inconsistencies](#12-notes-known-gaps-and-inconsistencies)
+13. [Admin area](#13-admin-area)
 
 ---
 
@@ -100,7 +101,7 @@ Request pipeline order (`Program.cs`): `UseGlobalExceptionHandling()` (adds `Exc
 
 ## 4. HTTP API
 
-Base URL: `http://localhost:5132` (docker compose or `dotnet run`), `http://auth:8080` inside the compose network, or through the gateway. All endpoints are `POST`, require **no authentication**, accept and return `application/json`, and have no role requirements. Property names in request bodies are matched case-insensitively (ASP.NET Core default); success responses are camelCase.
+Base URL: `http://localhost:5132` (docker compose or `dotnet run`), `http://auth:8080` inside the compose network, or through the gateway. The public endpoints below are `POST`, need no authentication and accept and return `application/json`; the two admin endpoints in [Admin area](#13-admin-area) need the `Admin` role. Property names in request bodies are matched case-insensitively (ASP.NET Core default); success responses are camelCase.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -315,7 +316,7 @@ Validation configured in Program.cs: issuer, audience and signing key are valida
 
 ### 6.5 Roles
 
-`User.Role` is a free-form string. The code only ever assigns `"Customer"` (register and Google sign-up). There is no API to change a role; any other role (for example an administrator) must be set directly in the database. The role is copied into the JWT at issue time.
+`User.Role` is a string. The code only ever assigns `"Customer"` (register and Google sign-up). There is no API to change a role; an administrator must be set directly in the database (`UPDATE "Users" SET "Role" = 'Admin' ...`), which `scripts/seed-dev-data.py` does for the development admin. The role is copied into the JWT at issue time, so a change takes effect when the current access token expires. Every service treats any role other than `Admin` as `Customer` (so the old `Manager` and `Support` have no access).
 
 ## 7. Domain model and business rules
 
@@ -435,3 +436,41 @@ Observed directly from the code:
 9. **No input validation** (email format, password length, null or empty fields); a body missing required fields can surface as `500`.
 10. **Migration caveat:** automatic migration runs only in `Development`; other environments need manual migration. `AddNormalizedEmail` backfills `NormalizedEmail` with `''`, which breaks the unique index when more than one legacy row exists.
 11. **Dockerfile** copies the unit- and integration-test project files for restore (needed because `dotnet restore` runs on the solution) and exposes only `8080`.
+
+---
+
+## 13. Admin area
+
+This section describes what the admin-dashboard feature (`specs/001-admin-dashboard-rbac`) added to this service.
+
+### Roles and refusals
+
+- Tokens come from Auth and carry one role: `Admin` or `Customer`. This service validates the token itself
+  (`Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience`, the same values in every service) and applies the shared `AdminOnly`
+  policy from `Shared/Security`. Any other role value, including the old `Manager` and `Support`, counts as `Customer`.
+- Signed out: `401` with `WWW-Authenticate: Bearer`. Signed in but not an Admin: `403`. Both bodies are Problem Details
+  with a `code` of `unauthenticated` or `forbidden`.
+- The gateway forwards admin routes without judging them, so these answers and the audit entries below are the same
+  whether the call arrives through the gateway or directly on the service port.
+- Every refusal is recorded in the service's `AuditEntries` table as `access.denied` (outcome `refused`, with the
+  caller when known). Every admin change is recorded in the same transaction as the change itself.
+
+### Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/auth/admin/stats/new-customers` | Admin | `from`, `to` (whole days in the store time zone): how many new `Customer` accounts were created. A count only; there is no user management |
+| GET | `/auth/admin/audit` | Admin | Audit entries, newest first |
+
+### Notes
+
+- Nobody can become an administrator through the public register endpoint. Administrators are provisioned outside the
+  application; the development admin is created by the seed script (see the root README).
+- Access tokens last `Jwt:AccessTokenMinutes` (15 by default).
+
+### Configuration
+
+| Key | Default | Purpose |
+|---|---|---|
+| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience`, `Jwt:AccessTokenMinutes` | see `appsettings.json` | Token issue and validation |
+| `Store:TimeZone` | `Europe/Bucharest` | Day boundaries for the new-customers count |

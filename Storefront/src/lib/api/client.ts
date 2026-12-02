@@ -1,7 +1,7 @@
 import { generateCorrelationId } from '@/lib/utils';
 import type { ApiError } from '@/types/api';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL || 'http://localhost:8080';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL || 'http://localhost:8080';
 
 export class ApiClientError extends Error {
   constructor(

@@ -20,6 +20,7 @@ export const routes = {
   adminOrders: '/admin/orders',
   adminOrderDetail: (id: string) => `/admin/orders/${id}`,
   adminPayments: '/admin/payments',
+  adminTraffic: '/admin/traffic',
   adminBrands: '/admin/brands',
   adminFilamentTypes: '/admin/filament-types',
   adminCategories: '/admin/categories',
@@ -79,6 +80,15 @@ export const queryKeys = {
     paymentsAttention: (range: object) => [...queryKeys.reports.all, 'payments-attention', range] as const,
     newCustomers: (range: object) => [...queryKeys.reports.all, 'new-customers', range] as const,
     stockCounts: () => [...queryKeys.reports.all, 'stock-counts'] as const,
+  },
+  traffic: {
+    all: ['traffic'] as const,
+    summary: (range: object) => [...queryKeys.traffic.all, 'summary', range] as const,
+    series: (range: object) => [...queryKeys.traffic.all, 'series', range] as const,
+    topProducts: (range: object) => [...queryKeys.traffic.all, 'top-products', range] as const,
+    topSearches: (range: object) => [...queryKeys.traffic.all, 'top-searches', range] as const,
+    unitsSold: (range: object) => [...queryKeys.traffic.all, 'units-sold', range] as const,
+    productName: (productId: string) => [...queryKeys.traffic.all, 'product-name', productId] as const,
   },
   search: {
     all: ['search'] as const,

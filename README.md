@@ -27,7 +27,8 @@ The platform demonstrates:
 8. [Running the system](#running-the-system)
 9. [Repository layout](#repository-layout)
 10. [Cross-cutting conventions](#cross-cutting-conventions)
-11. [Known issues and gaps](#known-issues-and-gaps)
+11. [Admin area and roles](#admin-area-and-roles)
+12. [Known issues and gaps](#known-issues-and-gaps)
 
 ---
 
@@ -44,6 +45,7 @@ flowchart LR
         ORD[Orders]
         PAY[Payments]
         INV[Inventory]
+        ANA[Analytics]
         PDF[PdfWorker]
         NOTI[Notifications API]
         GRAPI[GraphRAG API]
@@ -66,7 +68,7 @@ flowchart LR
     JG[Jaeger]
 
     SF --> GW
-    GW --> AUTH & CAT & ORD & PAY & INV & PDF & NOTI & GRAPI
+    GW --> AUTH & CAT & ORD & PAY & INV & ANA & PDF & NOTI & GRAPI
 
     AUTH --> PG
     CAT --> PG & RD & MIN
@@ -74,6 +76,7 @@ flowchart LR
     PAY --> PG & RD
     PAY --> ST
     INV --> PG & RD
+    ANA --> PG
     PDF --> PG & MIN
     PDF -. HTTP .-> ORD
     NOTI --> PG
@@ -88,7 +91,7 @@ flowchart LR
 
 Every .NET service and both Python services export OpenTelemetry traces to Jaeger.
 
-Request path: `Browser -> Storefront (Next.js) -> ApiGateway -> service`. The gateway validates nothing at the route level today (see [Known issues](#known-issues-and-gaps)); it adds a correlation id and forwards `X-User-Id` / `X-User-Email` headers extracted from a valid JWT.
+Request path: `Browser -> Storefront (Next.js) -> ApiGateway -> service`. The gateway does not refuse anything at the route level: every service validates the token itself and enforces roles, and records refusals in its own audit trail (see [Admin area](#admin-area-and-roles)). It adds a correlation id, drops any `X-User-*` headers sent by the client, and forwards `X-User-Id` / `X-User-Email` headers extracted from a valid JWT.
 
 ---
 
@@ -97,27 +100,29 @@ Request path: `Browser -> Storefront (Next.js) -> ApiGateway -> service`. The ga
 | Project | Role | Tech | Host port (compose) | Datastores | README |
 |---|---|---|---|---|---|
 | **[ApiGateway](ApiGateway/README.md)** | Single entry point; reverse proxy, CORS, correlation id, JWT claim forwarding | .NET 10, YARP | `5133` | none | [link](ApiGateway/README.md) |
-| **[Auth](Auth/README.md)** | Registration, login, Google login, JWT + rotating refresh tokens | .NET 10, EF Core, MediatR | `5132` | PostgreSQL | [link](Auth/README.md) |
-| **[Catalog](Catalog/README.md)** | Products, images, attributes, relations; publishes catalog events | .NET 10, EF Core, MediatR | `5134` | PostgreSQL, Redis, MinIO | [link](Catalog/README.md) |
+| **[Auth](Auth/README.md)** | Registration, login, Google login, JWT + rotating refresh tokens, roles | .NET 10, EF Core, MediatR | `5132` | PostgreSQL | [link](Auth/README.md) |
+| **[Catalog](Catalog/README.md)** | Products, images, 3D models, brands, filament types, categories, attributes, relations; publishes catalog events | .NET 10, EF Core, MediatR | `5134` | PostgreSQL, Redis, MinIO | [link](Catalog/README.md) |
 | **[Orders](Orders/README.md)** | Order lifecycle; reacts to payment results | .NET 10, EF Core, MediatR | `5136` | PostgreSQL, Redis | [link](Orders/README.md) |
 | **[Payments](Payments/README.md)** | Payment lifecycle, Stripe charges and refunds | .NET 10, EF Core, MediatR, Stripe.net | `5135` | PostgreSQL, Redis | [link](Payments/README.md) |
-| **[Inventory](Inventory/README.md)** | Stock levels, reservations, expiry; reacts to order/payment events | .NET 10, EF Core, MediatR | `5137` | PostgreSQL, Redis | [link](Inventory/README.md) |
+| **[Inventory](Inventory/README.md)** | Stock levels, reservations, expiry, admin adjustments and history; reacts to order/payment events | .NET 10, EF Core, MediatR | `5137` | PostgreSQL, Redis | [link](Inventory/README.md) |
+| **[Analytics](Analytics/README.md)** | Privacy-friendly shop traffic: page views, visits, searches; admin traffic reports | .NET 10, EF Core, MediatR | `5138` | PostgreSQL | [link](Analytics/README.md) |
 | **[PdfWorker](PdfWorker/README.md)** | Generates invoices, receipts, credit notes (PDF) from payment events | .NET 10, QuestPDF | `5140` | PostgreSQL, MinIO | [link](PdfWorker/README.md) |
 | **[Notifications](Notifications/README.md)** | Email notifications from platform events + history API (API and worker) | Python, FastAPI, Jinja2, SQLAlchemy/Alembic | `8200` (API) | PostgreSQL | [link](Notifications/README.md) |
 | **[GraphRAG](GraphRAG/README.md)** | Hybrid vector + graph search, recommendations, chat (API and worker) | Python, FastAPI, Qdrant, Neo4j, Ollama | `8100` (API) | Qdrant, Neo4j | [link](GraphRAG/README.md) |
 | **[Storefront](Storefront/README.md)** | Customer shop and staff admin UI | Next.js, React, TypeScript, Tailwind, shadcn/ui | `3000` (dev) | none | [link](Storefront/README.md) |
 
-Supporting folders: [`docker/`](docker) (compose stack and env template) and [`scripts/`](scripts) (`seed-dev-data.py`: seeds products, stock, orders and payments through the gateway).
+Supporting folders: [`docker/`](docker) (compose stack and env template), [`scripts/`](scripts) (`seed-dev-data.py`: seeds the admin account, catalog, media, stock, orders, payments and traffic) and [`Shared/`](Shared) (`Security`, the token validation, `AdminOnly` policy, audit and store-calendar code that the .NET services share, with its tests).
 
 ### Gateway routes
 
 | Public path | Downstream |
 |---|---|
 | `/auth/**` | Auth |
-| `/products/**` | Catalog |
+| `/products/**`, `/brands/**`, `/filament-types/**`, `/categories/**` | Catalog (model upload and delete on `/products/{id}/model` accept bodies up to 100 MB) |
 | `/orders/**` | Orders |
 | `/payments/**` | Payments |
 | `/inventory/**` | Inventory |
+| `/analytics/**` | Analytics |
 | `/documents/**` | PdfWorker |
 | `/notifications/**` | Notifications API |
 | `/graphrag/**` | GraphRAG API (prefix `/graphrag` is stripped) |
@@ -125,7 +130,7 @@ Supporting folders: [`docker/`](docker) (compose stack and env template) and [`s
 
 ### Internal structure of the .NET services
 
-Auth, Catalog, Orders, Payments, Inventory and PdfWorker follow the same Clean Architecture / CQRS layout:
+Auth, Catalog, Orders, Payments, Inventory, Analytics and PdfWorker follow the same Clean Architecture / CQRS layout:
 
 ```text
 <Service>/
@@ -248,7 +253,7 @@ Storefront search / chat / recommendations -> /graphrag/api/{search,chat,recomme
 ### Authentication
 
 1. Storefront calls `POST /auth/register`, `POST /auth/login` or `POST /auth/google`.
-2. Auth returns a 60-minute JWT access token and a 7-day refresh token (stored hashed, rotated on every use, token-family revocation on reuse).
+2. Auth returns a 15-minute JWT access token (`Jwt:AccessTokenMinutes`) and a 7-day refresh token (stored hashed, rotated on every use, token-family revocation on reuse).
 3. Storefront (Auth.js) keeps the session and sends `Authorization: Bearer <jwt>` through the gateway; the gateway forwards `X-User-Id` and `X-User-Email`, which Orders/Payments use to resolve the recipient email for notifications.
 
 ---
@@ -279,6 +284,7 @@ All ports are configurable in `docker/.env` (template: `docker/template.env`).
 | Payments | `5135` | |
 | Orders | `5136` | |
 | Inventory | `5137` | |
+| Analytics | `5138` | |
 | PdfWorker | `5140` | |
 | GraphRAG API | `8100` | |
 | Notifications API | `8200` | |
@@ -322,7 +328,8 @@ The admin area (`/admin/*`) is only open to the `Admin` role, and nobody can bec
 - Default credentials: `admin@store.local` / `AdminShop2026!`. Change them with `--admin-email` / `--admin-password`.
 - If your Postgres container, user or database differ from the defaults, pass `--postgres-container`, `--postgres-user`, `--postgres-db`.
 - This account is **development-only**. In any other environment administrators must be provisioned outside the application.
-- Sign in at `/login` with those credentials, then open `/admin/products`.
+- Sign in at `/login` with those credentials, then open `/admin`.
+
 ### 2. Start the stack
 The whole backend, including Ollama, is defined in [`docker/docker-compose.yml`](docker/docker-compose.yml).
 
@@ -368,7 +375,14 @@ Most .NET services apply EF migrations automatically when `ASPNETCORE_ENVIRONMEN
 pip install httpx
 python scripts/seed-dev-data.py                  # uses http://localhost:5133
 python scripts/seed-dev-data.py --skip-payments  # catalog + inventory + orders only
+python scripts/seed-dev-data.py --scale year     # a year of traffic (about 600 visits a day) and 4,000 orders, for dashboard testing
 ```
+
+The script is safe to re-run. Besides the admin account (see above), it seeds:
+
+- **Product media.** Put images (`.jpg`, `.png`, `.webp`) and one 3D model (`.glb`, `.gltf`, `.stl`, `.3mf`, `.obj`) in `scripts/seed-media/<product-folder>/`. `--print-media-folders` lists the folder name of every seeded product. Media is uploaded through the admin API; files already uploaded are skipped unless you pass `--replace-media`, and `--media-dir` points at another folder. See [`scripts/seed-media/README.md`](scripts/seed-media/README.md). The media itself is git-ignored.
+- **Traffic.** Page views, visits and searches for the Analytics dashboard are written straight into the analytics database (`--analytics-db`, through `docker exec` into the `postgres` container); `--skip-traffic` leaves them out.
+- **Orders at year scale.** `--scale year` also inserts historical orders (marked with the note `seed-year`) into the orders database (`--orders-db`). A normal run removes them again.
 
 ### 6. Start the Storefront
 
@@ -411,12 +425,15 @@ Microservices-E-Commerce/
 |-- Orders/           order service (.NET)
 |-- Payments/         payment service + Stripe (.NET)
 |-- Inventory/        stock + reservations (.NET)
+|-- Analytics/        shop traffic analytics (.NET)
+|-- Shared/           Security + Security.TestSupport + Security.Tests (.NET)
 |-- PdfWorker/        PDF documents worker (.NET)
 |-- Notifications/    email notifications API + worker (Python)
 |-- GraphRAG/         search / recommendations / chat API + worker (Python)
 |-- Storefront/       customer + admin web app (Next.js)
 |-- docker/           docker-compose.yml, docker-compose.gpu.yml, up.ps1, up.sh, template.env, postgres-init/
-|-- scripts/          seed-dev-data.py
+|-- scripts/          seed-dev-data.py, seed-media/ (your product images and models)
+|-- specs/            feature specs, plans, contracts and tasks (Spec Kit)
 `-- README.md
 ```
 
@@ -434,19 +451,35 @@ Microservices-E-Commerce/
 
 ---
 
+## Admin area and roles
+
+The staff area of the Storefront (`/admin`) is for the `Admin` role only. It has a sales dashboard with a period picker and comparison, product management (create, edit, publish, delete, images, 3D model, filament types, brands, categories), stock management with a history, an orders and payments view with refunds, shop traffic, and an audit trail. The design is in [`specs/001-admin-dashboard-rbac`](specs/001-admin-dashboard-rbac) (spec, plan, contracts, quickstart).
+
+- **Roles.** Tokens carry `Admin` or `Customer`. Any other value, including the earlier `Manager` and `Support`, is treated as `Customer`. Nobody can become an admin through the application; see [Development admin account](#development-admin-account).
+- **Enforcement.** Each .NET service validates the token itself (same `Jwt:Key`, `Jwt:Issuer` and `Jwt:Audience` everywhere) and applies the `AdminOnly` policy from [`Shared/Security`](Shared/Security). Signed out is `401`, signed in without the role is `403`, and customers asking for someone else's order or payment get `404`. The gateway forwards admin routes untouched, so the answer is the same through the gateway or on a service port.
+- **Audit.** Every refusal (`access.denied`) and every admin change is written to the service's own `AuditEntries` table (admin changes in the same transaction as the change). Each of Auth, Catalog, Inventory, Orders, Payments and Analytics serves them at an `.../admin/audit` endpoint, and the Storefront merges them into one view.
+- **Reports.** Revenue, orders, refunds and attention lists are computed by Orders, Payments and Auth, traffic by Analytics. Days are cut in the store time zone (`Store:TimeZone`, `Europe/Bucharest` by default). Revenue excludes `Cancelled` and `PaymentFailed` orders.
+- **Traffic.** The Storefront sends page views and searches to `POST /analytics/events`. Visitors are never stored as such: only an HMAC of address and browser with a salt that changes every day is kept, no cookies are used, and admin traffic and bots are dropped. See [`Analytics/README.md`](Analytics/README.md).
+- **Uploads.** Images (JPEG, PNG, WebP) up to 5 MB, 3D models up to 100 MB (`.glb`, `.gltf`, `.stl` can be previewed in the browser; `.3mf`, `.obj` are stored only).
+- **Tests.** `Shared/Security.Tests` checks that every route in the admin contract is registered with the right policy, and each service has an access matrix test. The gateway has `GatewayAccessTests`; the Storefront has Playwright tests for access and for each admin screen at phone, tablet and desktop widths.
+
+The per-service details are in the "Admin area" section of the [Catalog](Catalog/README.md), [Orders](Orders/README.md), [Payments](Payments/README.md), [Auth](Auth/README.md), [Inventory](Inventory/README.md) and [Analytics](Analytics/README.md) READMEs.
+
+---
+
 ## Known issues and gaps
 
 Collected while documenting each project (details are in the service READMEs). None of these are fixed by the documentation work.
 
 **Security**
-- The gateway does not enforce authentication or authorization on any route, and no downstream service checks tokens or roles. Rate limiters are defined (`auth-strict`, `global`) but not attached to routes.
-- The gateway does not strip inbound `X-User-*` headers, so a client can spoof them.
+- The gateway enforces nothing by design; the services enforce roles (see [Admin area](#admin-area-and-roles)). Orders can still be created anonymously (`POST /orders`, with the user id taken from the body), and Payments trusts the `userId` in a create request. Rate limiters are defined (`auth-strict`, `global`) but not attached to routes; only the Analytics ingest endpoint is rate limited.
+- A role change in the database takes effect only when the user's current access token (15 minutes) expires.
 - Development JWT secret and RabbitMQ `guest/guest` defaults are committed in appsettings files.
 
 **Integration**
 - Orders publishes `order.payment_failed` but Notifications binds `order.payment.failed`: the "order payment failed" email is never triggered.
 - Orders defines `OrderProcessing/Shipped/Delivered` but nothing publishes them, so orders never leave `Paid` (except to `Cancelled`); Notifications' `order.shipped` / `order.delivered` handlers therefore never fire.
-- Catalog products stay in `Draft` (nothing publishes them), Catalog `PrintSettings`/`Dimensions` are not persisted due to private setters, and `product.image.uploaded` carries an empty `ImageId`.
+- Catalog `PrintSettings`/`Dimensions` are not persisted due to private setters, and `product.image.uploaded` carries an empty `ImageId`.
 - Several consumers (Orders, Inventory, PdfWorker, Notifications on unexpected errors) requeue failed messages indefinitely without a dead-letter queue; GraphRAG acks failures without retry.
 - Stripe is not wired into the Storefront checkout: orders can be created in the UI but the card form is not connected. Stripe webhooks and 3-D Secure are not implemented (3DS `requires_action` marks the payment `Failed`).
 

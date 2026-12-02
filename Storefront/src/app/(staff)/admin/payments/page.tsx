@@ -6,7 +6,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePayments } from '@/hooks/queries/use-payments';
 import { refundPayment } from '@/lib/api/payments';
 import { PaymentStatus } from '@/components/orders/payment-status';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

@@ -24,6 +24,7 @@ GraphRAG ingestion worker) can keep their own read models in sync.
 11. [Tests](#tests)
 12. [Security notes](#security-notes)
 13. [Known gaps and inconsistencies](#known-gaps-and-inconsistencies)
+14. [Admin area (role-based access)](#admin-area-role-based-access)
 
 ---
 
@@ -87,7 +88,7 @@ Catalog/
   Domain/                   Entities, value objects, enums (no dependencies)
     Entities/               Product (aggregate root), ProductImage, ProductAttribute, ProductRelation
     Commons/                PrintSettings, Dimensions, ProductFilter (ProductFile is defined but not mapped or used)
-    Enums/                  ProductStatus, MaterialType, PrinterType
+    Enums/                  ProductStatus, PrinterType (filament types are database rows, see Admin area)
   Infrastructure/           EF Core, Redis, RabbitMQ, MinIO, OpenTelemetry, options classes
     Abstractions/           IProductRepository, ICacheService, IEventPublisher, IFileStorageService
     Persistence/            CatalogDbContext, Configurations/, Migrations/, Repositories/ProductRepository
@@ -125,26 +126,28 @@ JSON is `camelCase` in requests and responses (ASP.NET Core defaults). Enums in 
 strings (`"PLA"`; `JsonStringEnumConverter` is registered, integers are also accepted by that converter) and are
 returned as strings. Enum query parameters are bound by name (`material=PLA`).
 
-**Authentication / authorization: none.** No authentication or authorization middleware is registered and no endpoint
-declares a role or policy. All endpoints are anonymous at the service level; access control must be enforced upstream.
+**Authentication / authorization.** Reads that shoppers need are public; everything that changes the catalog, and the
+admin list, require the `Admin` role. The role rules, the extra admin endpoints (status, media, model, brands, filament
+types, categories, audit) and the upload limits are described in [Admin area](#admin-area-role-based-access) below. The
+endpoint summary that follows lists the original product endpoints.
 
 ### Endpoint summary
 
 | Method | Path | Auth | Success | Description |
 |---|---|---|---|---|
-| POST | `/products` | none | `201` | Create a product (status `Draft`) |
-| GET | `/products` | none | `200` | List/filter products (paginated, cached 5 min) |
-| GET | `/products/{id}` | none | `200` | Get one product (cached 10 min) |
-| PUT | `/products/{id}` | none | `204` | Replace product details |
-| DELETE | `/products/{id}` | none | `204` | Delete product, its images (MinIO), attributes, outgoing and incoming relations |
-| POST | `/products/{id}/images` | none | `200` | Upload an image (multipart/form-data, max 5 MB) |
-| DELETE | `/products/{productId}/images/{imageId}` | none | `204` | Delete an image (MinIO object and DB row) |
-| POST | `/products/{productId}/attributes` | none | `201` | Add a key/value attribute |
+| POST | `/products` | Admin | `201` | Create a product (status `Draft` unless `status` is given) |
+| GET | `/products` | none | `200` | List/filter products: only `Active` ones (paginated, cached 5 min) |
+| GET | `/products/{id}` | none (Active) / Admin (any) | `200` | Get one product (cached 10 min); non-active products are `404` for non-admins |
+| PUT | `/products/{id}` | Admin | `204` | Replace product details |
+| DELETE | `/products/{id}?confirm=true` | Admin | `204` | Delete product, its images (MinIO), attributes, outgoing and incoming relations |
+| POST | `/products/{id}/images` | Admin | `201` | Upload an image (multipart/form-data, max 5 MB) |
+| DELETE | `/products/{productId}/images/{imageId}` | Admin | `204` | Delete an image (MinIO object and DB row) |
+| POST | `/products/{productId}/attributes` | Admin | `201` | Add a key/value attribute |
 | GET | `/products/{productId}/attributes` | none | `200` | List attributes (ordered by key) |
-| DELETE | `/products/{productId}/attributes/{attributeId}` | none | `204` | Delete an attribute |
-| POST | `/products/{productId}/relations` | none | `201` | Add a relation to another product |
+| DELETE | `/products/{productId}/attributes/{attributeId}` | Admin | `204` | Delete an attribute |
+| POST | `/products/{productId}/relations` | Admin | `201` | Add a relation to another product |
 | GET | `/products/{productId}/relations` | none | `200` | List relations (ordered by type, then related id) |
-| DELETE | `/products/{productId}/relations/{relationId}` | none | `204` | Delete a relation |
+| DELETE | `/products/{productId}/relations/{relationId}` | Admin | `204` | Delete a relation |
 | GET | `/health` | none | `200` / `503` | Dependency health report (not under `/products`; not mapped in the `Testing` environment) |
 
 All `{id}`, `{productId}`, `{attributeId}`, `{relationId}`, `{imageId}` route values are constrained to GUIDs
@@ -229,7 +232,8 @@ Query parameters (all optional; filters are AND-combined):
 | `categoryId` | GUID | exact match |
 | `minPrice`, `maxPrice` | decimal | inclusive bounds on `price` |
 | `tags` | string, repeatable (`tags=a&tags=b`) | product matches if it has **any** of the given tags (exact, case-sensitive) |
-| `material` | `MaterialType` | product's `supportedMaterials` contains the value |
+| `filamentType` | filament type code (for example `PLA`) | product uses that filament type; `material` is still accepted as the old name |
+| `brandId` | GUID | exact match |
 | `printerType` | `PrinterType` | product's `compatiblePrinters` contains the value |
 | `search` | string | case-insensitive substring (`ILIKE '%term%'`) on `name` or `shortDescription` |
 | `status` | `ProductStatus` (`Draft`, `Active`, `Inactive`, `OutOfStock`, `Discontinued`) | exact match; **not applied by default** (all statuses are returned unless given) |
@@ -789,7 +793,7 @@ objects (`PrintSettings`, `Dimensions`).
 | `PrintSettings` | `LayerHeight`, `InfillPercentage`, `NozzleSize`, `PrintTimeMinutes`, `FilamentUsedGrams`, `SupportsRequired` |
 | `Dimensions` | `WidthMm`, `HeightMm`, `DepthMm` |
 
-Enums: `MaterialType` = `PLA`, `ABS`, `PETG`, `Resin`, `Nylon`, `TPU`; `PrinterType` = `FDM`, `SLA`, `SLS`;
+Enums: `PrinterType` = `FDM`, `SLA`, `SLS`; the materials are rows of the `FilamentTypes` table (see Admin area);
 `ProductStatus` = `Draft`(0), `Active`(1), `Inactive`(2), `OutOfStock`(3), `Discontinued`(4).
 
 ### Rules implemented
@@ -966,11 +970,11 @@ endpoints at HTTP level, or event payload contents.
 
 ## Security notes
 
-* The service has **no authentication or authorization**. Do not expose it directly; route traffic through the gateway
-  or another component that authenticates callers and restricts write operations (`POST`/`PUT`/`DELETE`).
+* Write operations, the admin list and the audit trail require the `Admin` role, enforced by this service (see
+  [Admin area](#admin-area-role-based-access)); it is safe to reach on its own port.
 * CORS is not configured in this service.
-* Uploads: 5 MiB limit, no content-type or magic-byte validation, original file name is embedded in the object key
-  without sanitization; antiforgery is disabled on the upload endpoint.
+* Uploads: images up to 5 MiB and models up to 100 MiB, with the type checked against the file content
+  (`FileSignatureValidator`); antiforgery is disabled on the upload endpoints.
 * No bucket policy is set by the code. Stored image URLs are plain `http://` URLs of the MinIO endpoint, so for
   browsers to load them the bucket (or the objects) must be readable anonymously by configuration done outside this service.
 * Credentials in `appsettings*.json` are local-development defaults; supply real values via environment variables or a
@@ -986,13 +990,13 @@ Observed directly in the code:
 1. **Print settings and dimensions are not bound from requests.** `PrintSettings`/`Dimensions` use `private set` and
    are deserialized by `System.Text.Json`, which skips non-public setters. Values in `settings`/`size` are ignored, so
    stored values are always defaults.
-2. **Product status can never leave `Draft` via the API.** `Publish`, `Deactivate`, `MarkOutOfStock` and `Discontinue`
+2. ~~**Product status can never leave `Draft` via the API.**~~ Resolved by `POST /products/{id}/status` and the shopper list showing only `Active` products (see [Admin area](#admin-area-role-based-access)). The original text follows. `Publish`, `Deactivate`, `MarkOutOfStock` and `Discontinue`
    exist on the entity but nothing calls them, and there is no endpoint to change status. `GET /products` has no default
    status filter, so drafts are returned to every caller.
-3. **No authentication/authorization** at the service level.
+3. ~~No authentication/authorization at the service level.~~ Resolved: see [Admin area](#admin-area-role-based-access).
 4. **`product.image.uploaded` is incomplete**: `ImageId` is always an empty GUID and `IsPrimary` is always `false`.
 5. **`product.updated` truncates `AverageRating`** to an integer, and omits `CategoryId`.
-6. **`PUT` resets `downloadCount` and `averageRating` to `0`** when they are omitted (the request record defaults them to
+6. ~~**`PUT` resets `downloadCount` and `averageRating` to `0`**~~ (no longer: `PUT` keeps them) when they are omitted (the request record defaults them to
    `0`, which the handler treats as a provided value).
 7. **Cache is not invalidated by image upload/delete** (stale product/list for up to 10 / 5 minutes), and adding or
    removing a relation invalidates only the source product's `product:{id}` key (plus `products:*`).
@@ -1023,5 +1027,100 @@ Observed directly in the code:
 14. **Catalog.http** contains a create example without `currency`, `settings` and `size`, and the "delete image" example
     reuses the `attributeId` variable as the image id.
 15. **Naming/layout oddities:** `ProductAttribute` and `ProductRelation` live in the `Domain.Commons` namespace but in
-    the `Entities` folder; enums `MaterialType`/`PrinterType` are in `Domain.Commons`, `ProductStatus` in `Domain.Enums`;
+    the `Entities` folder; the enum `PrinterType` is in `Domain.Commons`, `ProductStatus` in `Domain.Enums`;
     migrations `FixProduct3DStructure2/3` are empty.
+
+---
+
+## Admin area (role-based access)
+
+This section describes what the admin-dashboard feature (`specs/001-admin-dashboard-rbac`) added to this service. Where
+it contradicts older text in this document, this section is current.
+
+### Roles and refusals
+
+- Tokens come from Auth and carry one role: `Admin` or `Customer`. This service validates the token itself
+  (`Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience`, the same values in every service) and applies the shared `AdminOnly`
+  policy from `Shared/Security`. Any other role value, including the old `Manager` and `Support`, counts as `Customer`.
+- Signed out: `401` with `WWW-Authenticate: Bearer`. Signed in but not an Admin: `403`. Both bodies are Problem Details
+  with a `code` of `unauthenticated` or `forbidden`.
+- The gateway forwards admin routes without judging them, so these answers and the audit entries below are the same
+  whether the call arrives through the gateway or directly on the service port.
+- Every refusal is recorded in the service's `AuditEntries` table as `access.denied` (outcome `refused`, with the
+  caller when known). Every admin change is recorded in the same transaction as the change itself.
+
+Public, no token: `GET /products` (active products only), `GET /products/{id}` (active only), `GET /products/{id}/attributes`,
+`/relations`, `GET /products/{id}/model` (metadata of an active product), and the active entries of `GET /brands`,
+`/filament-types` and `/categories`.
+
+### Endpoints added or changed
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/products` | none | Shopper list. Only `Active`. Filters: `search`, `brandId`, `categoryId`, `filamentType` (code; `material` also accepted), `tags`, `minPrice`, `maxPrice`, `printerType` |
+| GET | `/products/admin` | Admin | Admin list, any status. Filters: `q`, `status`, `brandId`, `categoryId`, `filamentType`, `productIds`; sort `sortBy` = `name`, `price`, `createdAt`, `status` with `sortDir`; `page`, `pageSize` (default 25) |
+| POST | `/products` | Admin | Create; returns `201` with `{ "productId": ... }`. Body adds `brandId`, `filamentTypeIds[]` and `status` |
+| PUT | `/products/{id}` | Admin | Update; keeps `downloadCount` and `averageRating` |
+| POST | `/products/{id}/status` | Admin | Body `{ "status": "Active" | "Draft" | "Inactive" | "OutOfStock" | "Discontinued" }`; publishes `product.status.changed` |
+| DELETE | `/products/{id}?confirm=true` | Admin | Irreversible; without `confirm=true` it is refused. Orders keep their own snapshot of the product |
+| POST | `/products/{id}/images` | Admin | Multipart field `file` (and `isPrimary`); `201`. The first image becomes primary |
+| POST | `/products/{id}/images/{imageId}/primary` | Admin | Makes one image primary |
+| PUT | `/products/{id}/images/order` | Admin | Body `{ "imageIds": [...] }` listing every image id in the new order |
+| DELETE | `/products/{id}/images/{imageId}` | Admin | Deleting the primary promotes the image with the lowest sort order |
+| PUT | `/products/{id}/model` | Admin | Multipart field `file`; `201` when created, `200` when replaced |
+| GET | `/products/{id}/model` | none (Active) / Admin | Metadata with a short-lived download `url`; `404` when there is none |
+| DELETE | `/products/{id}/model` | Admin | `204` |
+| GET, POST, PUT, DELETE | `/brands`, `/filament-types`, `/categories` | GET public (active) / Admin with `includeInactive=true`; others Admin | List, create, update (`PUT /{resource}/{id}`), delete |
+| POST | `/{resource}/{id}/activate`, `/{resource}/{id}/deactivate` | Admin | Deactivated entries stay on products that already use them but cannot be chosen for new ones |
+| PUT, DELETE | `/brands/{id}/logo` | Admin | Multipart logo (same rules as images); delete removes it |
+| GET | `/products/admin/audit` | Admin | Audit entries, newest first |
+
+### Upload limits
+
+| Upload | Accepted | Limit | Refused with |
+|---|---|---|---|
+| Image or logo | JPEG, PNG, WebP (type detected from the bytes) | 5 MB | `413` too large, `415` unsupported type |
+| 3D model | `.glb`, `.gltf`, `.stl` (previewable); `.3mf`, `.obj` (stored only) | 100 MB, streamed to MinIO | `413`, `415` |
+
+The gateway route for `/products/{id}/model` raises the request body limit to 100 MB plus multipart overhead; every
+other route keeps the default.
+
+### Statuses
+
+`Draft`, `Active`, `Inactive`, `OutOfStock`, `Discontinued`. New products are `Draft` unless created with another status.
+Only `Active` products are visible to shoppers. The `inventory.updated` consumer still moves a product between `Active`
+and `OutOfStock`.
+
+### Brands, filament types and categories
+
+- Names are unique case-insensitively (`409` with code `duplicate_name`).
+- Deleting an entry that products use is refused with `409` and code `in_use`, with the number of products; deactivate it instead.
+- `FilamentTypes.Code` equals the old material name (for example `PLA`), so existing products kept their materials when
+  the `MigrateProductReferenceData` migration ran. `supportedMaterials` in product responses and in `product.created` /
+  `product.updated` events is now derived from the filament type codes, so older consumers keep working. The old
+  materials column and the `MaterialType` enum are gone.
+
+### Error shape
+
+Refusals other than `401`/`403` are Problem Details (`application/problem+json`) with a `code`:
+
+| Status | `code` examples | When |
+|---|---|---|
+| 400 | | Invalid fields (`errors` lists them by field) |
+| 404 | | Not found, or not visible to the caller |
+| 409 | `duplicate_name`, `in_use` (more in `code`) | Name clash, entry in use |
+| 413 | | Upload too large |
+| 415 | | Unsupported file type |
+| 422 | | A business rule refused the change |
+
+### Audit
+
+Audit entries are read with `GET /products/admin/audit` (Admin only, newest first, `page` and `pageSize` up to 100). Actions look like `product.create`, `product.delete`, `brand.create`,
+`brand.deactivate`, `product.status.change`, `product.image.upload`, and `access.denied` for refusals.
+
+### Configuration
+
+| Key | Purpose |
+|---|---|
+| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience` | Token validation; must equal the values used by Auth |
+| `Minio:*` | Image and model storage (unchanged) |
