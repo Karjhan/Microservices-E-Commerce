@@ -7,10 +7,6 @@ using Shared.Security.TestSupport;
 
 namespace IntegrationTests.AccessControl;
 
-/// <summary>
-/// SC-001: Payments refuses every caller that is not allowed — refunds and listings are Admin only,
-/// owner routes are owner-or-Admin and a non-owner gets 404 so existence is not revealed.
-/// </summary>
 [Trait("Category", "AccessControl")]
 public class AdminAccessMatrixTests : IntegrationTestBase
 {
@@ -26,15 +22,15 @@ public class AdminAccessMatrixTests : IntegrationTestBase
         LegacySupport
     }
 
-    // Admin-only: Name, method, path template ({p} payment id)
     public static IEnumerable<object[]> AdminRoutes() =>
     [
         ["list-payments", "GET", "/payments?page=1&pageSize=10"],
         ["refund-payment", "POST", "/payments/{p}/refund"],
-        ["audit", "GET", "/payments/admin/audit"]
+        ["audit", "GET", "/payments/admin/audit"],
+        ["report-summary", "GET", "/payments/admin/reports/summary?from=2026-01-01&to=2026-01-31&compare=previous"],
+        ["report-attention", "GET", "/payments/admin/attention"]
     ];
 
-    // Owner-or-admin: Name, method, path template ({p} payment id, {o} order id)
     public static IEnumerable<object[]> OwnerRoutes() =>
     [
         ["get-payment", "GET", "/payments/{p}"],
@@ -87,7 +83,6 @@ public class AdminAccessMatrixTests : IntegrationTestBase
         var (paymentId, orderId, _) = await CreatePaymentAsync(Guid.NewGuid());
         var before = await GetPaymentJson(paymentId);
 
-        // Signed-out callers get 401; signed-in non-owners get 404 (never 403) so existence is not revealed.
         var expectedStatus = caller is Caller.Anonymous or Caller.InvalidSignature or Caller.Expired
             ? HttpStatusCode.Unauthorized
             : HttpStatusCode.NotFound;
@@ -127,13 +122,12 @@ public class AdminAccessMatrixTests : IntegrationTestBase
             var (name, method, template) = ((string)route[0], (string)route[1], (string)route[2]);
             if (name == "process-payment")
             {
-                continue; // would charge through the payment provider
+                continue;
             }
 
             using var request = BuildRequest(method, template, paymentId, orderId);
             using var response = await Client.SendAsync(request);
 
-            // A refund of a payment that was never charged is a business refusal, not an access refusal.
             response.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized, name);
             response.StatusCode.Should().NotBe(HttpStatusCode.Forbidden, name);
 
@@ -186,7 +180,6 @@ public class AdminAccessMatrixTests : IntegrationTestBase
     [Fact]
     public async Task Failed_refunds_are_recorded_and_change_nothing()
     {
-        // A payment that was never charged cannot be refunded.
         var (paymentId, _, _) = await CreatePaymentAsync(Guid.NewGuid());
         var before = await GetPaymentJson(paymentId);
 

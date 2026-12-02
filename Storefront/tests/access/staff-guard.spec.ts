@@ -49,9 +49,12 @@ test.describe("staff area guard", () => {
       await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD!);
       await page.goto("/admin/products");
 
-      const nav = page.getByTestId("staff-nav");
+      const trigger = page.getByTestId("staff-nav-trigger");
+      const collapsed = await trigger.isVisible();
+      if (collapsed) await trigger.click();
+      const nav = page.getByTestId(collapsed ? "staff-nav-menu" : "staff-nav");
       for (const label of STAFF_NAV_ITEMS) {
-        await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
+        await expect(nav.getByRole(collapsed ? "menuitem" : "link", { name: label, exact: true })).toBeVisible();
       }
     });
 
@@ -60,7 +63,7 @@ test.describe("staff area guard", () => {
       await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD!);
       await page.goto("/");
 
-      await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
       await expect(page.getByTestId("mobile-admin-link")).toBeVisible();
     });
 

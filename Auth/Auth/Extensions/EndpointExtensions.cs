@@ -13,5 +13,6 @@ public static class EndpointExtensions
         GoogleLoginEndpoint.Map(app);
 
         GetAuditEndpoint.Map(app);
+        NewCustomersEndpoint.Map(app);
     }
 }

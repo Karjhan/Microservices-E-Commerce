@@ -11,6 +11,7 @@ using Infrastructure.Observability;
 using Infrastructure.Payments;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Repositories;
+using Infrastructure.Reports;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,6 +46,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IAuditWriter, EfAuditWriter>();
         services.AddScoped<IAuditReader, EfAuditReader>();
+services.AddScoped<IPaymentReportReader, EfPaymentReportReader>();
 
         var redisOptions = config.GetSection("Redis").Get<RedisOptions>();
 

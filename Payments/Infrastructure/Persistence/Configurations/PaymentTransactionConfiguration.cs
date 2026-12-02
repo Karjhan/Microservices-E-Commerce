@@ -17,5 +17,8 @@ public class PaymentTransactionConfiguration : IEntityTypeConfiguration<PaymentT
         builder.Property(x => x.FailureReason).HasMaxLength(1000);
 
         builder.HasIndex(x => x.PaymentId);
+
+        // Refunded amount per period (research R6).
+        builder.HasIndex(x => new { x.Type, x.CreatedAt });
     }
 }

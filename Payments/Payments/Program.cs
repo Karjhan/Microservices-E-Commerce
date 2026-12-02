@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Logs;
 using Payments.Endpoints;
+using Payments.Endpoints.Reports;
 using Payments.Middleware;
 using Shared.Security.Configuration;
 
@@ -36,6 +37,7 @@ builder.Logging.AddOpenTelemetry(options =>
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSharedSecurity(builder.Configuration);
+builder.Services.AddStoreCalendar(builder.Configuration);
 
 builder.Services
     .AddApplication()
@@ -131,6 +133,8 @@ payments.MapGetPaymentById();
 payments.MapGetPayments();
 payments.MapGetPaymentByOrderId();
 payments.MapGetPaymentsAudit();
+payments.MapPaymentsSummary();
+payments.MapPaymentsAttention();
 
 app.Run();
 

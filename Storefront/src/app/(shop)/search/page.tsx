@@ -44,8 +44,8 @@ export default function SearchPage() {
         </Button>
       </div>
 
-      <div className="grid gap-8 md:grid-cols-[250px_1fr]">
-        <aside>
+      <div className="grid gap-8 md:grid-cols-[250px_minmax(0,1fr)]">
+        <aside className="min-w-0">
           <SearchFilterPanel
             filters={filters}
             onChange={(f) => { setFilters(f); if (searchQuery) setSearchQuery(searchQuery); }}
@@ -53,7 +53,7 @@ export default function SearchPage() {
           />
         </aside>
 
-        <div>
+        <div className="min-w-0">
           {isError ? (
             <ErrorFallback onRetry={() => refetch()} />
           ) : isLoading ? (
@@ -64,15 +64,15 @@ export default function SearchPage() {
                 {data.total_candidates} candidates · Intent: {data.intent}
               </p>
               {data.results.map((result) => (
-                <Link key={result.product_id} href={`/products/${result.product_id}`}>
+                <Link key={result.product_id} href={`/products/${result.product_id}`} className="block">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border p-4 hover:bg-accent transition-colors">
                     <div className="min-w-0">
-                      <p className="font-medium">{result.name}</p>
+                      <p className="font-medium break-words [overflow-wrap:anywhere]">{result.name}</p>
                       <p className="text-sm text-muted-foreground">
                         Score: {result.score.toFixed(2)}
                       </p>
                     </div>
-                    <Badge variant="outline">
+                    <Badge variant="outline" className="shrink-0">
                       {(result.score * 100).toFixed(0)}%
                     </Badge>
                   </div>

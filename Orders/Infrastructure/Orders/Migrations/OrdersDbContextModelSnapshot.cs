@@ -81,6 +81,8 @@ namespace Infrastructure.Orders.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("CreatedAt", "Status");
+
                     b.ToTable("Orders");
                 });
 

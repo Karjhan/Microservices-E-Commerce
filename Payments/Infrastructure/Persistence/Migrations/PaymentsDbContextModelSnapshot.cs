@@ -99,6 +99,8 @@ namespace Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("CreatedAt", "Status");
+
                     b.ToTable("Payments");
                 });
 
@@ -135,6 +137,8 @@ namespace Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PaymentId");
+
+                    b.HasIndex("Type", "CreatedAt");
 
                     b.ToTable("PaymentTransactions");
                 });

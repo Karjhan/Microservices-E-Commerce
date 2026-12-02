@@ -58,7 +58,7 @@ export function SiteHeader() {
             ))}
             {isAdmin && (
               <Link
-                href="/admin/products"
+                href="/admin/dashboard"
                 className={cn(
                   'text-sm font-medium transition-colors hover:text-primary',
                   pathname.startsWith('/admin')
@@ -150,7 +150,7 @@ export function SiteHeader() {
                 ))}
                 {isAdmin && (
                   <Link
-                    href="/admin/products"
+                    href="/admin/dashboard"
                     className="text-sm font-medium hover:text-primary"
                     data-testid="mobile-admin-link"
                   >

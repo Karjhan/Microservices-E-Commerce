@@ -173,7 +173,7 @@ export function ProductForm({
             <Textarea id="longDescription" rows={4} aria-invalid={!!errors.longDescription} {...register('longDescription')} />
             <FieldError message={errors.longDescription?.message} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-2">
               <Label htmlFor="price">Price</Label>
               <Input
@@ -297,7 +297,7 @@ export function ProductForm({
           <CardTitle>Print Settings</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="layerHeight">Layer Height (mm)</Label>
               <Input id="layerHeight" type="number" step="0.01" {...register('settings.layerHeight', { valueAsNumber: true })} />
@@ -336,7 +336,7 @@ export function ProductForm({
           <CardTitle>Dimensions</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="width">Width (mm)</Label>
               <Input id="width" type="number" {...register('size.widthMm', { valueAsNumber: true })} />

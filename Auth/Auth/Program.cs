@@ -3,6 +3,7 @@ using Application.Features.Audit;
 using Application.Features.GoogleLogin;
 using Application.Features.Login;
 using Application.Features.RefreshToken;
+using Application.Features.Stats;
 using Application.Features.Register;
 using Auth.Extensions;
 using Auth.Middleware;
@@ -59,8 +60,10 @@ builder.Services.AddScoped<GoogleLoginHandler>();
 
 // Shared JWT validation, AdminOnly policy, 401/403 problem handler, ICurrentUser (FR-001, FR-002)
 builder.Services.AddSharedSecurity(builder.Configuration);
+builder.Services.AddStoreCalendar(builder.Configuration);
 builder.Services.AddScoped<IAuditWriter, EfAuditWriter>();
 builder.Services.AddScoped<GetAuditHandler>();
+builder.Services.AddScoped<NewCustomersHandler>();
 
 builder.Services.AddOpenTelemetry()
     .WithTracing(tracing =>

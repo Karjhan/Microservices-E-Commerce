@@ -5,18 +5,28 @@ import { usePathname } from 'next/navigation';
 import {
   Package,
   BarChart3,
+  LayoutDashboard,
   ShoppingCart,
   CreditCard,
   ScrollText,
   Tag,
   Spool,
   FolderTree,
+  ChevronDown,
 } from 'lucide-react';
 import { SiteHeader } from '@/components/layout/site-header';
 import { SiteFooter } from '@/components/layout/site-footer';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
 export const staffNavItems = [
+  { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/products', label: 'Products', icon: Package },
   { href: '/admin/brands', label: 'Brands', icon: Tag },
   { href: '/admin/filament-types', label: 'Filament types', icon: Spool },
@@ -29,6 +39,8 @@ export const staffNavItems = [
 
 export function StaffShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const current = staffNavItems.find(({ href }) => pathname.startsWith(href));
+  const CurrentIcon = current?.icon ?? Package;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -37,11 +49,40 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
         <div className="flex flex-col md:flex-row gap-6 md:gap-8">
           <aside className="md:w-56 shrink-0">
             <h2 className="text-sm font-semibold text-muted-foreground mb-4 uppercase tracking-wider hidden md:block">Admin</h2>
-            <nav
-              aria-label="Admin"
-              data-testid="staff-nav"
-              className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0"
-            >
+            {/* Below md the sections sit in one menu, so every page stays reachable at 320 px. */}
+            <div className="md:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      className="w-full justify-between"
+                      data-testid="staff-nav-trigger"
+                      aria-label="Admin menu"
+                    />
+                  }
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <CurrentIcon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{current?.label ?? 'Admin'}</span>
+                  </span>
+                  <ChevronDown className="h-4 w-4 shrink-0" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" data-testid="staff-nav-menu">
+                  {staffNavItems.map(({ href, label, icon: Icon }) => (
+                    <DropdownMenuItem
+                      key={href}
+                      render={<Link href={href} />}
+                      className={cn('py-2', pathname.startsWith(href) && 'bg-accent text-accent-foreground')}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <nav aria-label="Admin" data-testid="staff-nav" className="hidden md:flex md:flex-col md:gap-1">
               {staffNavItems.map(({ href, label, icon: Icon }) => (
                 <Link
                   key={href}

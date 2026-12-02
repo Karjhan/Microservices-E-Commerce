@@ -7,10 +7,6 @@ using Shared.Security.TestSupport;
 
 namespace IntegrationTests.AccessControl;
 
-/// <summary>
-/// SC-001: Orders refuses every caller that is not allowed — administrative routes are Admin only,
-/// owner routes are owner-or-Admin and a non-owner gets 404 so existence is not revealed.
-/// </summary>
 [Trait("Category", "AccessControl")]
 public class AdminAccessMatrixTests : IntegrationTestBase
 {
@@ -26,14 +22,16 @@ public class AdminAccessMatrixTests : IntegrationTestBase
         LegacySupport
     }
 
-    // Admin-only: Name, method, path template
     public static IEnumerable<object[]> AdminRoutes() =>
     [
         ["list-orders", "GET", "/orders"],
-        ["audit", "GET", "/orders/admin/audit"]
+        ["audit", "GET", "/orders/admin/audit"],
+        ["report-summary", "GET", "/orders/admin/reports/summary?from=2026-01-01&to=2026-01-31&compare=previous"],
+        ["report-revenue-series", "GET", "/orders/admin/reports/revenue-series?from=2026-01-01&to=2026-01-31"],
+        ["report-best-sellers", "GET", "/orders/admin/reports/best-sellers?from=2026-01-01&to=2026-01-31"],
+        ["report-attention", "GET", "/orders/admin/attention"]
     ];
 
-    // Owner-or-admin: Name, method, path template ({o} order id, {u} owner id)
     public static IEnumerable<object[]> OwnerRoutes() =>
     [
         ["get-order", "GET", "/orders/{o}"],
@@ -79,7 +77,6 @@ public class AdminAccessMatrixTests : IntegrationTestBase
         var orderId = await CreateOrderAsync(ownerId);
         var before = await GetOrderJson(orderId);
 
-        // Signed-out callers get 401; signed-in non-owners get 404 (never 403) so existence is not revealed.
         var expectedStatus = caller is Caller.Anonymous or Caller.InvalidSignature or Caller.Expired
             ? HttpStatusCode.Unauthorized
             : HttpStatusCode.NotFound;
@@ -180,7 +177,6 @@ public class AdminAccessMatrixTests : IntegrationTestBase
                                       && e.GetProperty("outcome").GetString() == "failed"
                                       && e.GetProperty("actorId").GetString() == attackerId.ToString());
 
-        // The refused attempt did not cancel the order.
         var json = await Client.GetFromJsonAsync<JsonElement>($"/orders/{other}");
         json.GetProperty("status").GetString().Should().NotBe("Cancelled");
     }

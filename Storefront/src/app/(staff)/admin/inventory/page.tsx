@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
+import { useInitialStatus } from '@/hooks/use-initial-status';
 import Link from 'next/link';
 import { History, SlidersHorizontal, Gauge } from 'lucide-react';
 import { useAdminProducts } from '@/hooks/queries/use-admin-products';
@@ -26,8 +27,19 @@ const FILTERS: { value: StockStatusFilter; label: string }[] = [
 
 type Dialog = { kind: 'adjust' | 'history' | 'threshold'; productId: string } | null;
 
+const FILTER_VALUES = FILTERS.map((f) => f.value);
+
 export default function AdminInventoryPage() {
-  const [status, setStatus] = useState<StockStatusFilter>('all');
+  return (
+    <Suspense fallback={<TableSkeleton rows={5} cols={7} />}>
+      <InventoryContent />
+    </Suspense>
+  );
+}
+
+function InventoryContent() {
+  const initialStatus = useInitialStatus(FILTER_VALUES);
+  const [status, setStatus] = useState<StockStatusFilter>(initialStatus ?? 'all');
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<Dialog>(null);
 

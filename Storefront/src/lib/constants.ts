@@ -12,6 +12,7 @@ export const routes = {
   documents: '/documents',
   notifications: '/notifications',
   profile: '/profile',
+  adminDashboard: '/admin/dashboard',
   adminProducts: '/admin/products',
   adminProductNew: '/admin/products/new',
   adminProductEdit: (id: string) => `/admin/products/${id}`,
@@ -67,6 +68,17 @@ export const queryKeys = {
   audit: {
     all: ['audit'] as const,
     list: (filters: object) => [...queryKeys.audit.all, 'list', filters] as const,
+  },
+  reports: {
+    all: ['reports'] as const,
+    summary: (range: object) => [...queryKeys.reports.all, 'summary', range] as const,
+    revenueSeries: (range: object) => [...queryKeys.reports.all, 'revenue-series', range] as const,
+    bestSellers: (range: object, sortBy: string) => [...queryKeys.reports.all, 'best-sellers', range, sortBy] as const,
+    ordersAttention: () => [...queryKeys.reports.all, 'orders-attention'] as const,
+    paymentsSummary: (range: object) => [...queryKeys.reports.all, 'payments-summary', range] as const,
+    paymentsAttention: (range: object) => [...queryKeys.reports.all, 'payments-attention', range] as const,
+    newCustomers: (range: object) => [...queryKeys.reports.all, 'new-customers', range] as const,
+    stockCounts: () => [...queryKeys.reports.all, 'stock-counts'] as const,
   },
   search: {
     all: ['search'] as const,

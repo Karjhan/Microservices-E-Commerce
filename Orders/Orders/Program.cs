@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Logs;
 using Orders.Endpoints;
+using Orders.Endpoints.Reports;
 using Orders.Middleware;
 using Shared.Security.Configuration;
 
@@ -36,6 +37,7 @@ builder.Logging.AddOpenTelemetry(options =>
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSharedSecurity(builder.Configuration);
+builder.Services.AddStoreCalendar(builder.Configuration);
 
 builder.Services
     .AddApplication()
@@ -131,6 +133,10 @@ orders.MapGetMyOrders();
 orders.MapCancelOrder();
 orders.MapUpdateShippingAddress();
 orders.MapGetOrdersAudit();
+orders.MapSalesSummary();
+orders.MapRevenueSeries();
+orders.MapBestSellers();
+orders.MapOrdersAttention();
 
 app.Run();
 

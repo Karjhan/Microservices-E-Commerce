@@ -63,7 +63,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
         <Card>
           <CardHeader><CardTitle>Shipping Address</CardTitle></CardHeader>
-          <CardContent className="text-sm">
+          <CardContent className="text-sm break-words">
             {order.shippingAddress.fullName && <p className="font-medium">{order.shippingAddress.fullName}</p>}
             <p>{order.shippingAddress.street}</p>
             <p>{order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.zipCode}</p>
@@ -86,7 +86,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                     <div className="h-full w-full flex items-center justify-center text-xs text-muted-foreground">No img</div>
                   )}
                 </div>
-                <div className="flex-1">
+                <div className="min-w-0 flex-1 break-words">
                   <p className="font-medium">{item.productName}</p>
                   <p className="text-sm text-muted-foreground">Qty: {item.quantity} × {formatCurrency(item.unitPrice, item.currency)}</p>
                 </div>

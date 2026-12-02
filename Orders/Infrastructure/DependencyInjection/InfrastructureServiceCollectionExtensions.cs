@@ -9,6 +9,7 @@ using Infrastructure.Messaging.Consumers;
 using Infrastructure.Observability;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Repositories;
+using Infrastructure.Reports;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -47,6 +48,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IAuditWriter, EfAuditWriter>();
         services.AddScoped<IAuditReader, EfAuditReader>();
+        services.AddScoped<IOrderReportReader, EfOrderReportReader>();
 
         var redisOptions = config.GetSection("Redis").Get<RedisOptions>();
 

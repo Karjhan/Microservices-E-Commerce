@@ -31,8 +31,8 @@ export default function CartPage() {
         </Button>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-4">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           {items.map((item) => (
             <div key={item.productId} className="flex flex-col gap-4 rounded-lg border p-4 sm:flex-row">
               <div className="flex gap-4 flex-1 min-w-0">
@@ -44,7 +44,7 @@ export default function CartPage() {
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <Link href={`/products/${item.productId}`} className="font-medium hover:underline">{item.productName}</Link>
+                  <Link href={`/products/${item.productId}`} className="block font-medium break-words [overflow-wrap:anywhere] hover:underline">{item.productName}</Link>
                   {item.material && <p className="text-sm text-muted-foreground">{item.material}</p>}
                   <p className="font-bold mt-1">{formatCurrency(item.price, item.currency)}</p>
                   <div className="flex items-center gap-2 mt-2">
