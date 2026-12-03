@@ -767,7 +767,7 @@ Image upload/delete do not invalidate any key.
 | Aspect | Details |
 |---|---|
 | Bucket | `Minio:Bucket`, default `products` |
-| Bucket creation | at startup in `Development` and lazily before each upload if missing; no bucket policy is applied by the code (objects are not made public by the service) |
+| Bucket creation | at startup in `Development` and lazily before each upload if missing; the image bucket (`Minio:Bucket`) gets an anonymous read-only policy (`s3:GetObject`) when it is created and at every development startup, because image URLs are plain public URLs; the model bucket stays private and is read through short-lived presigned URLs |
 | Object key | `products/{productId}/{random-guid}-{originalFileName}` (file name is used as sent) |
 | Object content type | taken from the uploaded file's content type |
 | Public URL (stored in `ProductImages.Url`) | `{PublicEndpoint or Endpoint}/{bucket}/{objectKey}`; `http://` is prepended when no scheme is present. Example: `http://localhost:9000/products/products/<productId>/<guid>-vase.jpg` |
@@ -975,8 +975,8 @@ endpoints at HTTP level, or event payload contents.
 * CORS is not configured in this service.
 * Uploads: images up to 5 MiB and models up to 100 MiB, with the type checked against the file content
   (`FileSignatureValidator`); antiforgery is disabled on the upload endpoints.
-* No bucket policy is set by the code. Stored image URLs are plain `http://` URLs of the MinIO endpoint, so for
-  browsers to load them the bucket (or the objects) must be readable anonymously by configuration done outside this service.
+* Stored image URLs are plain `http://` URLs of the MinIO endpoint, so the image bucket is made readable anonymously by
+  this service (read-only, images only). The 3D model bucket is never public.
 * Credentials in `appsettings*.json` are local-development defaults; supply real values via environment variables or a
   secret store. No secrets are required by the code beyond the database, RabbitMQ and MinIO credentials.
 * `LoggingBehavior` logs complete request payloads.

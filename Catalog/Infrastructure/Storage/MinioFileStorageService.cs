@@ -54,6 +54,7 @@ public class MinioFileStorageService : IFileStorageService
     public async Task EnsureBucketsAsync(CancellationToken ct = default)
     {
         await EnsureBucketAsync(_options.Bucket, ct);
+        await AllowPublicReadAsync(_options.Bucket, ct);
         await EnsureBucketAsync(_options.ModelBucket, ct);
     }
 
@@ -141,7 +142,31 @@ public class MinioFileStorageService : IFileStorageService
         var exists = await _minio.BucketExistsAsync(new BucketExistsArgs().WithBucket(bucketName), ct);
 
         if (!exists)
+        {
             await _minio.MakeBucketAsync(new MakeBucketArgs().WithBucket(bucketName), ct);
+
+            if (bucketName == _options.Bucket)
+                await AllowPublicReadAsync(bucketName, ct);
+        }
+    }
+
+    private async Task AllowPublicReadAsync(string bucketName, CancellationToken ct)
+    {
+        var policy = $$"""
+            {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Principal": { "AWS": ["*"] },
+                  "Action": ["s3:GetObject"],
+                  "Resource": ["arn:aws:s3:::{{bucketName}}/*"]
+                }
+              ]
+            }
+            """;
+
+        await _minio.SetPolicyAsync(new SetPolicyArgs().WithBucket(bucketName).WithPolicy(policy), ct);
     }
 
     private IMinioClient BuildPresignClient()
