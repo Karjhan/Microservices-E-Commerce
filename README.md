@@ -392,8 +392,11 @@ npm install
 # .env.local - the Storefront defaults to http://localhost:8080, but the compose gateway is on 5133:
 #   NEXT_PUBLIC_API_GATEWAY_URL=http://localhost:5133
 #   AUTH_SECRET=<random string>
+#   NEXT_PUBLIC_MINIO_PUBLIC_URL=http://localhost:9000   # must match MINIO_PORT in docker/.env
 npm run dev            # http://localhost:3000
 ```
+
+Product images are public MinIO URLs that the browser loads through the Next.js image optimizer. If `MINIO_PORT` in `docker/.env` is not `9000` (for example because a VPN client such as Zscaler already listens on it), set `NEXT_PUBLIC_MINIO_PUBLIC_URL` to the same port and restart `npm run dev`; the port is also allowed for images automatically.
 
 ### Running a single service natively
 
