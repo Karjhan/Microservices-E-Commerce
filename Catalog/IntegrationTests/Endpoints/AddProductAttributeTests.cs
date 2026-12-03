@@ -32,11 +32,11 @@ public class AddProductAttributeTests : IntegrationTestBase
     {
         var res = await Client.PostAsJsonAsync("/products", new
         {
-            Name = "Test",
+            Name = "Test " + Guid.NewGuid(),
             ShortDescription = "S",
             LongDescription = "L",
             Price = 1m,
-            CategoryId = Guid.NewGuid(),
+            CategoryId = CatalogApiFactory.DefaultCategoryId,
             Currency = "EUR",
             Settings = new { },
             Size = new { }

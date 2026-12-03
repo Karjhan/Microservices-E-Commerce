@@ -1,6 +1,7 @@
 using Application.Abstractions.Caching;
 using Application.Abstractions.Messaging;
 using Application.Abstractions.Persistence;
+using Infrastructure.Audit;
 using Infrastructure.Caching;
 using Infrastructure.Configuration;
 using Infrastructure.Messaging;
@@ -8,12 +9,14 @@ using Infrastructure.Messaging.Consumers;
 using Infrastructure.Observability;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Repositories;
+using Infrastructure.Reports;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
+using Shared.Security.Audit;
 using StackExchange.Redis;
 
 namespace Infrastructure.DependencyInjection;
@@ -43,6 +46,9 @@ public static class InfrastructureServiceCollectionExtensions
         });
 
         services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IAuditWriter, EfAuditWriter>();
+        services.AddScoped<IAuditReader, EfAuditReader>();
+        services.AddScoped<IOrderReportReader, EfOrderReportReader>();
 
         var redisOptions = config.GetSection("Redis").Get<RedisOptions>();
 

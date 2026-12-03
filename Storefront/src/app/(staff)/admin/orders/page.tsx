@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useInitialStatus } from '@/hooks/use-initial-status';
 import Link from 'next/link';
 import { useOrders } from '@/hooks/queries/use-orders';
 import { Badge } from '@/components/ui/badge';
@@ -17,7 +18,16 @@ import type { OrderFilters } from '@/lib/api/orders';
 const STATUSES = ['PendingPayment', 'Paid', 'Processing', 'Shipped', 'Delivered', 'Cancelled', 'PaymentFailed'];
 
 export default function AdminOrdersPage() {
-  const [filters, setFilters] = useState<OrderFilters>({ page: 1, pageSize: 20 });
+  return (
+    <Suspense fallback={<TableSkeleton rows={5} cols={5} />}>
+      <OrdersContent />
+    </Suspense>
+  );
+}
+
+function OrdersContent() {
+  const initialStatus = useInitialStatus(STATUSES);
+  const [filters, setFilters] = useState<OrderFilters>({ page: 1, pageSize: 20, status: initialStatus });
   const { data, isLoading, isError, refetch } = useOrders(filters);
 
   if (isError) return <ErrorFallback onRetry={() => refetch()} />;
@@ -26,7 +36,7 @@ export default function AdminOrdersPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">All Orders</h1>
       <div className="flex flex-col sm:flex-row gap-4">
-        <Select value={filters.status || ''} onValueChange={(v) => setFilters((p) => ({ ...p, status: v || undefined, page: 1 }))}>
+        <Select value={filters.status ?? 'all'} onValueChange={(v) => setFilters((p) => ({ ...p, status: v && v !== 'all' ? v : undefined, page: 1 }))}>
           <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="All Statuses" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>

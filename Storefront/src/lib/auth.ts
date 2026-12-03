@@ -4,6 +4,33 @@ import Google from 'next-auth/providers/google';
 import { authConfig } from './auth.config';
 import { login, googleAuth, refreshToken } from '@/lib/api/auth';
 
+/** Anything that is not exactly Admin is a customer; the services apply the same rule. */
+function normalizeRole(role: unknown): 'Admin' | 'Customer' {
+  return role === 'Admin' ? 'Admin' : 'Customer';
+}
+
+function claimsFromAccessToken(accessToken: string) {
+  const payload = JSON.parse(
+    Buffer.from(accessToken.split('.')[1], 'base64url').toString('utf8')
+  );
+  return {
+    id: payload.sub as string,
+    email: payload.email as string,
+    role: normalizeRole(
+      payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ?? payload.role
+    ),
+    accessTokenExpires: (payload.exp as number) * 1000,
+  };
+}
+
+function userFromTokens(tokens: { accessToken: string; refreshToken: string }) {
+  return {
+    ...claimsFromAccessToken(tokens.accessToken),
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+  };
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   providers: [
@@ -14,18 +41,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
       async authorize(credentials) {
         try {
-          const result = await login(
+          const tokens = await login(
             credentials.email as string,
             credentials.password as string
           );
-          return {
-            id: result.user.id,
-            email: result.user.email,
-            role: result.user.role,
-            accessToken: result.tokens.accessToken,
-            refreshToken: result.tokens.refreshToken,
-            accessTokenExpires: Date.now() + result.tokens.expiresIn * 1000,
-          } as any;
+          return userFromTokens(tokens) as any;
         } catch {
           return null;
         }
@@ -41,7 +61,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async jwt({ token, user, account }) {
       if (user) {
         token.id = (user as any).id;
-        token.role = (user as any).role;
+        token.role = normalizeRole((user as any).role);
         token.accessToken = (user as any).accessToken;
         token.refreshToken = (user as any).refreshToken;
         token.accessTokenExpires = (user as any).accessTokenExpires;
@@ -49,12 +69,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
       if (account?.provider === 'google' && account.id_token) {
         try {
-          const result = await googleAuth(account.id_token);
-          token.id = result.user.id;
-          token.role = result.user.role;
-          token.accessToken = result.tokens.accessToken;
-          token.refreshToken = result.tokens.refreshToken;
-          token.accessTokenExpires = Date.now() + result.tokens.expiresIn * 1000;
+          const user = userFromTokens(await googleAuth(account.id_token));
+          token.id = user.id;
+          token.role = user.role;
+          token.accessToken = user.accessToken;
+          token.refreshToken = user.refreshToken;
+          token.accessTokenExpires = user.accessTokenExpires;
         } catch {
           return token;
         }
@@ -65,10 +85,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       try {
-        const refreshed = await refreshToken(token.refreshToken as string);
+        const refreshed = userFromTokens(await refreshToken(token.refreshToken as string));
         token.accessToken = refreshed.accessToken;
         token.refreshToken = refreshed.refreshToken;
-        token.accessTokenExpires = Date.now() + refreshed.expiresIn * 1000;
+        token.accessTokenExpires = refreshed.accessTokenExpires;
+        token.role = refreshed.role;
+        token.error = undefined;
       } catch {
         token.error = 'RefreshAccessTokenError';
       }
@@ -79,6 +101,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (session.user) {
         (session as any).user.id = token.id;
         (session as any).user.role = token.role;
+        (session as any).user.isAdmin = token.role === 'Admin';
         (session as any).accessToken = token.accessToken;
         (session as any).error = token.error;
       }

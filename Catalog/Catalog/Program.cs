@@ -1,14 +1,20 @@
 using System.Text.Json;
+using Application.Abstractions.Storage;
 using Application.DependencyInjection;
+using Catalog.Endpoints.Brands;
+using Catalog.Endpoints.Categories;
+using Catalog.Endpoints.FilamentTypes;
 using Catalog.Endpoints.Health;
 using Catalog.Endpoints.Products;
 using Catalog.Middleware;
+using Infrastructure.BackgroundJobs;
 using Infrastructure.Configuration;
 using Infrastructure.DependencyInjection;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Shared.Security.Configuration;
 using Minio;
 using Minio.DataModel.Args;
 using OpenTelemetry.Logs;
@@ -41,6 +47,9 @@ builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration);
 
+// Shared JWT validation, AdminOnly policy, 401/403 problem handler, ICurrentUser (FR-001, FR-002)
+builder.Services.AddSharedSecurity(builder.Configuration);
+
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(
@@ -49,6 +58,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 if (!isTesting)
 {
+    // Removes storage objects no row refers to, e.g. after an interrupted upload (research R8).
+    builder.Services.AddHostedService<OrphanedObjectSweepJob>();
+
     var config = builder.Configuration;
 
     var healthChecks = builder.Services.AddHealthChecks();
@@ -89,6 +101,10 @@ var app = builder.Build();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<ExceptionMiddleware>();
+app.UseMiddleware<RequestBodyLimitMiddleware>();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (!isTesting && isDevelopment)
 {
@@ -110,6 +126,11 @@ if (!isTesting && isDevelopment)
         await minio.MakeBucketAsync(
             new MakeBucketArgs().WithBucket(options.Bucket));
     }
+
+    // The private bucket for 3D models (research R8).
+    await scope.ServiceProvider
+        .GetRequiredService<IFileStorageService>()
+        .EnsureBucketsAsync();
 }
 
 if (!isTesting)
@@ -138,6 +159,7 @@ if (!isTesting)
 
 var products = app.MapGroup("/products");
 
+products.MapGetProductsAudit();
 products.MapCreateProduct();
 products.MapDeleteProduct();
 products.MapGetProductById();
@@ -145,11 +167,43 @@ products.MapGetProducts();
 products.MapUpdateProduct();
 products.MapUploadProductImage();
 products.MapDeleteProductImage();
+products.MapSetPrimaryImage();
+products.MapReorderImages();
+products.MapSetProductStatus();
+products.MapGetAdminProducts();
+products.MapUploadProductModel();
+products.MapGetProductModel();
+products.MapDeleteProductModel();
 products.MapAddProductAttribute();
 products.MapDeleteProductAttribute();
 products.MapGetProductAttributes();
 products.MapAddProductRelation();
 products.MapDeleteProductRelation();
 products.MapGetProductRelations();
+
+var brands = app.MapGroup("/brands");
+
+brands.MapListBrands();
+brands.MapCreateBrand();
+brands.MapUpdateBrand();
+brands.MapSetBrandActive();
+brands.MapDeleteBrand();
+brands.MapBrandLogo();
+
+var filamentTypes = app.MapGroup("/filament-types");
+
+filamentTypes.MapListFilamentTypes();
+filamentTypes.MapCreateFilamentType();
+filamentTypes.MapUpdateFilamentType();
+filamentTypes.MapSetFilamentTypeActive();
+filamentTypes.MapDeleteFilamentType();
+
+var categories = app.MapGroup("/categories");
+
+categories.MapListCategories();
+categories.MapCreateCategory();
+categories.MapUpdateCategory();
+categories.MapSetCategoryActive();
+categories.MapDeleteCategory();
 
 app.Run();

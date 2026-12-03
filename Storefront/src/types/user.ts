@@ -1,4 +1,4 @@
-export type UserRole = 'Admin' | 'Customer' | 'Manager' | 'Support';
+export type UserRole = 'Admin' | 'Customer';
 export type AuthProvider = 'Internal' | 'Google';
 
 export interface User {
@@ -12,12 +12,6 @@ export interface User {
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
-  expiresIn: number;
-}
-
-export interface AuthResponse {
-  user: User;
-  tokens: AuthTokens;
 }
 
 export interface SessionUser {

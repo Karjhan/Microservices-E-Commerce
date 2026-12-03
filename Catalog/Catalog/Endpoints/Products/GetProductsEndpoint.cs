@@ -14,12 +14,14 @@ public static class GetProductsEndpoint
             decimal? minPrice,
             decimal? maxPrice,
             string[]? tags,
-            MaterialType? material,
+            Guid? brandId,
+            string? filamentType,
+            string? material,
             PrinterType? printerType,
             string? search,
             ProductStatus? status,
-            int page,
-            int pageSize,
+            int? page,
+            int? pageSize,
             IMediator mediator) =>
         {
             var filter = new ProductFilter
@@ -28,12 +30,14 @@ public static class GetProductsEndpoint
                 MinPrice = minPrice,
                 MaxPrice = maxPrice,
                 Tags = tags != null ? tags.ToList() : new List<string>(),
-                Material = material,
+                BrandId = brandId,
+                // 'material' is the old name of the filament type filter.
+                FilamentType = filamentType ?? material,
                 PrinterType = printerType,
                 Search = search,
                 Status = status,
-                Page = page == 0 ? 1 : page,
-                PageSize = pageSize == 0 ? 20 : pageSize
+                Page = page is > 0 ? page.Value : 1,
+                PageSize = pageSize is > 0 ? pageSize.Value : 20
             };
 
             var result = await mediator.Send(new GetProductsQuery(filter));

@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useInitialStatus } from '@/hooks/use-initial-status';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePayments } from '@/hooks/queries/use-payments';
 import { refundPayment } from '@/lib/api/payments';
 import { PaymentStatus } from '@/components/orders/payment-status';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -22,7 +22,16 @@ import type { PaymentFilters } from '@/lib/api/payments';
 const STATUSES = ['Pending', 'Processing', 'Completed', 'Failed', 'Cancelled', 'PartiallyRefunded', 'Refunded'];
 
 export default function AdminPaymentsPage() {
-  const [filters, setFilters] = useState<PaymentFilters>({ page: 1, pageSize: 20 });
+  return (
+    <Suspense fallback={<TableSkeleton rows={5} cols={6} />}>
+      <PaymentsContent />
+    </Suspense>
+  );
+}
+
+function PaymentsContent() {
+  const initialStatus = useInitialStatus(STATUSES);
+  const [filters, setFilters] = useState<PaymentFilters>({ page: 1, pageSize: 20, status: initialStatus });
   const { data, isLoading, isError, refetch } = usePayments(filters);
   const queryClient = useQueryClient();
   const [refundAmount, setRefundAmount] = useState('');
@@ -40,7 +49,7 @@ export default function AdminPaymentsPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Payments</h1>
       <div className="flex gap-4">
-        <Select value={filters.status || ''} onValueChange={(v) => setFilters((p) => ({ ...p, status: v || undefined }))}>
+        <Select value={filters.status ?? 'all'} onValueChange={(v) => setFilters((p) => ({ ...p, status: v && v !== 'all' ? v : undefined }))}>
           <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="All Statuses" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>

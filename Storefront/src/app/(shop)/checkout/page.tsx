@@ -102,9 +102,9 @@ export default function CheckoutPage() {
             <CardHeader><CardTitle>Order Summary</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               {items.map((item) => (
-                <div key={item.productId} className="flex justify-between">
-                  <span>{item.productName} × {item.quantity}</span>
-                  <span className="font-medium">{formatCurrency(item.price * item.quantity, item.currency)}</span>
+                <div key={item.productId} className="flex justify-between gap-4">
+                  <span className="min-w-0 break-words [overflow-wrap:anywhere]">{item.productName} × {item.quantity}</span>
+                  <span className="shrink-0 font-medium">{formatCurrency(item.price * item.quantity, item.currency)}</span>
                 </div>
               ))}
               <Separator />
@@ -117,7 +117,7 @@ export default function CheckoutPage() {
 
           <Card>
             <CardHeader><CardTitle>Shipping Address</CardTitle></CardHeader>
-            <CardContent>
+            <CardContent className="break-words">
               <p>{shippingAddress?.fullName}</p>
               <p>{shippingAddress?.street}</p>
               <p>{shippingAddress?.city}, {shippingAddress?.state} {shippingAddress?.zipCode}</p>

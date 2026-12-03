@@ -35,6 +35,9 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.HasIndex(x => x.Status);
         builder.HasIndex(x => x.CreatedAt);
 
+        // Dashboard reports filter a period and count by status (research R6).
+        builder.HasIndex(x => new { x.CreatedAt, x.Status });
+
         builder.HasMany(x => x.Transactions)
             .WithOne(x => x.Payment)
             .HasForeignKey(x => x.PaymentId)

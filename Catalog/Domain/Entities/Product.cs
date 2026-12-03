@@ -1,5 +1,6 @@
 using Domain.Commons;
 using Domain.Enums;
+using Domain.Exceptions;
 
 namespace Domain.Entities;
 
@@ -19,6 +20,10 @@ public class Product
     public ProductStatus Status { get; private set; }
 
     public Guid CategoryId { get; private set; }
+    public Category? Category { get; private set; }
+
+    public Guid? BrandId { get; private set; }
+    public Brand? Brand { get; private set; }
 
     public PrintSettings Settings { get; private set; } = new();
     public Dimensions Size { get; private set; } = new();
@@ -27,10 +32,12 @@ public class Product
     public List<ProductRelation> RelatedProducts { get; private set; } = new();
     public List<ProductAttribute> Attributes { get; private set; } = new();
 
-    public List<MaterialType> SupportedMaterials { get; private set; } = new();
     public List<PrinterType> CompatiblePrinters { get; private set; } = new();
 
+    public List<ProductFilamentType> FilamentTypes { get; private set; } = new();
+
     public List<ProductImage> Images { get; private set; } = new();
+    public ProductModel? Model { get; private set; }
 
     public int DownloadCount { get; private set; } = 0;
     public double AverageRating { get; private set; }
@@ -99,13 +106,10 @@ public class Product
         return RelatedProducts.RemoveAll(r => r.Id == relationId) > 0;
     }
 
-    public void AddCompatibility(MaterialType? material, PrinterType? printerType)
+    public void AddCompatibility(PrinterType printerType)
     {
-        if (material.HasValue && !SupportedMaterials.Contains(material.Value))
-            SupportedMaterials.Add(material.Value);
-
-        if (printerType.HasValue && !CompatiblePrinters.Contains(printerType.Value))
-            CompatiblePrinters.Add(printerType.Value);
+        if (!CompatiblePrinters.Contains(printerType))
+            CompatiblePrinters.Add(printerType);
     }
     
     public void SetTags(IEnumerable<string> tags)
@@ -127,9 +131,24 @@ public class Product
         AverageRating = averageRating;
     }
 
-    public void SetSupportedMaterials(IEnumerable<MaterialType> materials)
+    public void SetCategory(Guid categoryId)
     {
-        SupportedMaterials = materials.Distinct().ToList();
+        CategoryId = categoryId;
+    }
+
+    public void SetBrand(Guid? brandId)
+    {
+        BrandId = brandId;
+    }
+
+    public void SetFilamentTypes(IEnumerable<Guid> filamentTypeIds)
+    {
+        var wanted = filamentTypeIds.ToHashSet();
+
+        FilamentTypes.RemoveAll(x => !wanted.Contains(x.FilamentTypeId));
+
+        foreach (var id in wanted.Where(id => FilamentTypes.All(x => x.FilamentTypeId != id)))
+            FilamentTypes.Add(new ProductFilamentType(Id, id));
     }
 
     public void SetCompatiblePrinters(IEnumerable<PrinterType> printers)
@@ -152,66 +171,93 @@ public class Product
         Currency = currency;
     }
 
-    public bool RemoveCompatibility(MaterialType? material, PrinterType? printerType)
+    public bool RemoveCompatibility(PrinterType printerType) => CompatiblePrinters.Remove(printerType);
+
+    public bool ChangeStatus(ProductStatus target)
     {
-        var removed = false;
+        if (target == Status)
+            return false;
 
-        if (material.HasValue)
-            removed |= SupportedMaterials.Remove(material.Value);
+        if (!ProductStatusRules.CanTransition(Status, target))
+            throw new BusinessRuleException(
+                "invalid_status_transition",
+                $"A {Status} product cannot be changed to {target}.");
 
-        if (printerType.HasValue)
-            removed |= CompatiblePrinters.Remove(printerType.Value);
-
-        return removed;
-    }
-
-    public void Publish()
-    {
-        if (Status != ProductStatus.Draft && Status != ProductStatus.Inactive)
-            throw new InvalidOperationException("Only draft or inactive products can be published.");
-
-        Status = ProductStatus.Active;
+        Status = target;
         UpdatedAt = DateTime.UtcNow;
-    }
-
-    public void Deactivate()
-    {
-        if (Status != ProductStatus.Active)
-            throw new InvalidOperationException("Only active products can be deactivated.");
-
-        Status = ProductStatus.Inactive;
-        UpdatedAt = DateTime.UtcNow;
-    }
-
-    public void MarkOutOfStock()
-    {
-        Status = ProductStatus.OutOfStock;
-        UpdatedAt = DateTime.UtcNow;
-    }
-
-    public void Discontinue()
-    {
-        Status = ProductStatus.Discontinued;
-        UpdatedAt = DateTime.UtcNow;
+        return true;
     }
 
     public void AddImage(ProductImage image)
     {
+        image.SetSortOrder(Images.Count == 0 ? 0 : Images.Max(x => x.SortOrder) + 1);
+
+        if (Images.Count == 0)
+            image.SetPrimary(true);
+
         if (image.IsPrimary)
-        {
-            foreach (var img in Images)
-                img.SetPrimary(false);
-        }
+            ClearPrimaryImage();
 
         Images.Add(image);
     }
 
-    public bool RemoveImage(Guid imageId)
+    public void ClearPrimaryImage()
     {
-        return Images.RemoveAll(x => x.Id == imageId) > 0;
+        foreach (var img in Images)
+            img.SetPrimary(false);
     }
 
-    private static string GenerateSlug(string name)
+    public void SetPrimaryImage(Guid imageId)
+    {
+        var image = Images.FirstOrDefault(x => x.Id == imageId)
+                    ?? throw new KeyNotFoundException("Image not found for this product");
+
+        ClearPrimaryImage();
+        image.SetPrimary(true);
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void ReorderImages(IReadOnlyList<Guid> imageIds)
+    {
+        var expected = Images.Select(x => x.Id).ToHashSet();
+
+        if (imageIds.Count != expected.Count || !expected.SetEquals(imageIds))
+            throw new ValidationFailedException(
+                "imageIds",
+                "Provide every image id of the product exactly once.");
+
+        for (var index = 0; index < imageIds.Count; index++)
+            Images.First(x => x.Id == imageIds[index]).SetSortOrder(index);
+
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public ProductImage? RemoveImage(Guid imageId)
+    {
+        var image = Images.FirstOrDefault(x => x.Id == imageId);
+
+        if (image is not null)
+            Images.Remove(image);
+
+        return image;
+    }
+
+    public ProductImage? PromoteLowestImage()
+    {
+        if (Images.Count == 0 || Images.Any(x => x.IsPrimary))
+            return null;
+
+        var next = Images.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).First();
+        next.SetPrimary(true);
+        return next;
+    }
+
+    public void SetModel(ProductModel? model)
+    {
+        Model = model;
+        UpdatedAt = DateTime.UtcNow;
+    }
+    public static string GenerateSlug(string name)
     {
         return name.ToLower()
             .Replace(" ", "-")

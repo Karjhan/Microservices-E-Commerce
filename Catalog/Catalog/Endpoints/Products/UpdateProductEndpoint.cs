@@ -1,6 +1,7 @@
 using Application.Features.Products.UpdateProduct;
 using Domain.Commons;
 using MediatR;
+using Shared.Security.Authorization;
 
 namespace Catalog.Endpoints.Products;
 
@@ -23,16 +24,17 @@ public static class UpdateProductEndpoint
                 request.Settings,
                 request.Size,
                 request.Tags,
-                request.SupportedMaterials,
                 request.CompatiblePrinters,
-                request.DownloadCount,
-                request.AverageRating
+                request.CategoryId,
+                request.BrandId,
+                request.FilamentTypeIds
             );
 
             await mediator.Send(command);
 
             return Results.NoContent();
-        });
+        })
+            .RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
         return app;
     }
@@ -50,9 +52,14 @@ public record UpdateProductRequest(
     Dimensions Size,
 
     string[]? Tags = null,
-    MaterialType[]? SupportedMaterials = null,
     PrinterType[]? CompatiblePrinters = null,
-    
-    int DownloadCount = 0,
-    double AverageRating = 0
+
+    // Null keeps the current category.
+    Guid? CategoryId = null,
+
+    // Sent as is: null removes the brand.
+    Guid? BrandId = null,
+
+    // Null keeps the current filament types; a list replaces them.
+    Guid[]? FilamentTypeIds = null
 );

@@ -12,6 +12,7 @@ export const routes = {
   documents: '/documents',
   notifications: '/notifications',
   profile: '/profile',
+  adminDashboard: '/admin/dashboard',
   adminProducts: '/admin/products',
   adminProductNew: '/admin/products/new',
   adminProductEdit: (id: string) => `/admin/products/${id}`,
@@ -19,6 +20,10 @@ export const routes = {
   adminOrders: '/admin/orders',
   adminOrderDetail: (id: string) => `/admin/orders/${id}`,
   adminPayments: '/admin/payments',
+  adminTraffic: '/admin/traffic',
+  adminBrands: '/admin/brands',
+  adminFilamentTypes: '/admin/filament-types',
+  adminCategories: '/admin/categories',
 } as const;
 
 export const queryKeys = {
@@ -28,6 +33,13 @@ export const queryKeys = {
     list: (filters: object) => [...queryKeys.products.lists(), filters] as const,
     details: () => [...queryKeys.products.all, 'detail'] as const,
     detail: (idOrSlug: string) => [...queryKeys.products.details(), idOrSlug] as const,
+    admin: (filters: object) => [...queryKeys.products.all, 'admin', filters] as const,
+    model: (id: string) => [...queryKeys.products.all, 'model', id] as const,
+  },
+  referenceData: {
+    all: ['reference-data'] as const,
+    list: (resource: string, includeInactive: boolean) =>
+      [...queryKeys.referenceData.all, resource, { includeInactive }] as const,
   },
   orders: {
     all: ['orders'] as const,
@@ -49,6 +61,34 @@ export const queryKeys = {
     lists: () => [...queryKeys.inventory.all, 'list'] as const,
     list: (filters: object) => [...queryKeys.inventory.lists(), filters] as const,
     detail: (productId: string) => [...queryKeys.inventory.all, 'detail', productId] as const,
+    /** The full record an administrator sees; the shopper view lives under detail. */
+    adminDetail: (productId: string) => [...queryKeys.inventory.all, 'admin-detail', productId] as const,
+    movements: (productId: string, paging: object) =>
+      [...queryKeys.inventory.all, 'movements', productId, paging] as const,
+  },
+  audit: {
+    all: ['audit'] as const,
+    list: (filters: object) => [...queryKeys.audit.all, 'list', filters] as const,
+  },
+  reports: {
+    all: ['reports'] as const,
+    summary: (range: object) => [...queryKeys.reports.all, 'summary', range] as const,
+    revenueSeries: (range: object) => [...queryKeys.reports.all, 'revenue-series', range] as const,
+    bestSellers: (range: object, sortBy: string) => [...queryKeys.reports.all, 'best-sellers', range, sortBy] as const,
+    ordersAttention: () => [...queryKeys.reports.all, 'orders-attention'] as const,
+    paymentsSummary: (range: object) => [...queryKeys.reports.all, 'payments-summary', range] as const,
+    paymentsAttention: (range: object) => [...queryKeys.reports.all, 'payments-attention', range] as const,
+    newCustomers: (range: object) => [...queryKeys.reports.all, 'new-customers', range] as const,
+    stockCounts: () => [...queryKeys.reports.all, 'stock-counts'] as const,
+  },
+  traffic: {
+    all: ['traffic'] as const,
+    summary: (range: object) => [...queryKeys.traffic.all, 'summary', range] as const,
+    series: (range: object) => [...queryKeys.traffic.all, 'series', range] as const,
+    topProducts: (range: object) => [...queryKeys.traffic.all, 'top-products', range] as const,
+    topSearches: (range: object) => [...queryKeys.traffic.all, 'top-searches', range] as const,
+    unitsSold: (range: object) => [...queryKeys.traffic.all, 'units-sold', range] as const,
+    productName: (productId: string) => [...queryKeys.traffic.all, 'product-name', productId] as const,
   },
   search: {
     all: ['search'] as const,

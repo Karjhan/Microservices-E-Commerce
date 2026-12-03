@@ -1,10 +1,12 @@
 using Application.Abstractions.Messaging;
 using Application.Abstractions.Storage;
 using Infrastructure.Abstractions.Caching;
+using Infrastructure.Audit;
 using Infrastructure.Abstractions.Persistence;
 using Infrastructure.Caching;
 using Infrastructure.Configuration;
 using Infrastructure.Messaging;
+using Infrastructure.Messaging.Consumers;
 using Infrastructure.Observability;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Repositories;
@@ -15,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Minio;
 using RabbitMQ.Client;
+using Shared.Security.Audit;
 using StackExchange.Redis;
 
 namespace Infrastructure.DependencyInjection;
@@ -40,6 +43,10 @@ public static class InfrastructureServiceCollectionExtensions
         });
 
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IBrandRepository, BrandRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IFilamentTypeRepository, FilamentTypeRepository>();
+        services.AddScoped<IAuditWriter, EfAuditWriter>();
 
         var redisOptions = config.GetSection("Redis").Get<RedisOptions>();
 
@@ -79,6 +86,10 @@ public static class InfrastructureServiceCollectionExtensions
         });
 
         services.AddScoped<IEventPublisher, RabbitMqPublisher>();
+
+        // Stock changes from the Inventory service move a product between Active and OutOfStock (US4).
+        services.AddScoped<StockStatusSynchronizer>();
+        services.AddHostedService<InventoryUpdatedConsumer>();
 
         services.AddSingleton<IMinioClient>(sp =>
         {

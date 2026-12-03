@@ -1,6 +1,7 @@
 using Application.Features.Products.CreateProduct;
 using Domain.Commons;
 using MediatR;
+using Shared.Security.Authorization;
 
 namespace Catalog.Endpoints.Products;
 
@@ -22,14 +23,16 @@ public static class CreateProductEndpoint
                 request.Settings,
                 request.Size,
                 request.Tags,
-                request.SupportedMaterials,
-                request.CompatiblePrinters
+                request.CompatiblePrinters,
+                request.BrandId,
+                request.FilamentTypeIds
             );
 
             var productId = await mediator.Send(command);
 
             return Results.Created($"/products/{productId}", new { productId });
-        });
+        })
+            .RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
         return app;
     }
@@ -48,6 +51,8 @@ public record CreateProductRequest(
     Dimensions Size,
 
     string[]? Tags = null,
-    MaterialType[]? SupportedMaterials = null,
-    PrinterType[]? CompatiblePrinters = null
+    PrinterType[]? CompatiblePrinters = null,
+
+    Guid? BrandId = null,
+    Guid[]? FilamentTypeIds = null
 );

@@ -1,5 +1,6 @@
 using Domain.Commons;
 using MediatR;
+using Shared.Security.Audit;
 
 namespace Application.Features.Products.UpdateProduct;
 
@@ -15,9 +16,20 @@ public record UpdateProductCommand(
     Dimensions Size,
 
     string[]? Tags,
-    MaterialType[]? SupportedMaterials,
     PrinterType[]? CompatiblePrinters,
-    
-    int? DownloadCount,
-    double? AverageRating
-) : IRequest;
+
+    // Null keeps the current category.
+    Guid? CategoryId = null,
+
+    // The brand is replaced as sent: null removes it.
+    Guid? BrandId = null,
+
+    // Null keeps the current filament types; a list replaces them.
+    Guid[]? FilamentTypeIds = null
+) : IRequest, IAuditedRequest
+{
+    string IAuditedRequest.AuditAction => "product.update";
+    string IAuditedRequest.AuditTargetType => "Product";
+    string? IAuditedRequest.AuditTargetId => ProductId.ToString();
+    object? IAuditedRequest.AuditDetails => new { name = Name, price = Price, currency = Currency };
+}

@@ -11,7 +11,9 @@ public class ProductFilter
 
     public List<string>? Tags { get; init; }
 
-    public MaterialType? Material { get; init; }
+    public Guid? BrandId { get; init; }
+
+    public string? FilamentType { get; init; }
     public PrinterType? PrinterType { get; init; }
 
     public string? Search { get; init; }
@@ -20,4 +22,19 @@ public class ProductFilter
 
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
+
+    public ProductFilter OnlyActive() => new()
+    {
+        CategoryId = CategoryId,
+        MinPrice = MinPrice,
+        MaxPrice = MaxPrice,
+        Tags = Tags,
+        BrandId = BrandId,
+        FilamentType = FilamentType,
+        PrinterType = PrinterType,
+        Search = Search,
+        Status = ProductStatus.Active,
+        Page = Page,
+        PageSize = PageSize
+    };
 }

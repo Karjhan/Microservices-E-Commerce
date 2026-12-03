@@ -43,7 +43,7 @@ export default function AdminOrderDetailPage({ params }: { params: Promise<{ id:
 
         <Card>
           <CardHeader><CardTitle>Shipping</CardTitle></CardHeader>
-          <CardContent className="text-sm">
+          <CardContent className="text-sm break-words">
             {order.shippingAddress.fullName && <p className="font-medium">{order.shippingAddress.fullName}</p>}
             <p>{order.shippingAddress.street}</p>
             <p>{order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.zipCode}</p>
@@ -60,7 +60,7 @@ export default function AdminOrderDetailPage({ params }: { params: Promise<{ id:
               <div className="relative h-12 w-12 overflow-hidden rounded bg-muted flex-shrink-0">
                 {item.productImageUrl ? <Image src={resolveMediaUrl(item.productImageUrl)!} alt={item.productName} fill className="object-cover" sizes="48px" /> : null}
               </div>
-              <div className="flex-1"><p className="font-medium">{item.productName}</p><p className="text-sm text-muted-foreground">Qty: {item.quantity}</p></div>
+              <div className="min-w-0 flex-1 break-words"><p className="font-medium">{item.productName}</p><p className="text-sm text-muted-foreground">Qty: {item.quantity}</p></div>
               <p className="font-bold">{formatCurrency(item.lineTotal, item.currency)}</p>
             </div>
           ))}
